@@ -12,7 +12,6 @@ import com.example.data.ExpenseRepository
 import com.example.data.MonthlyFileExporter
 import com.example.data.UiState
 import com.example.data.UserProfile
-import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -35,7 +34,6 @@ import kotlinx.coroutines.withContext
 @OptIn(ExperimentalCoroutinesApi::class)
 class ExpensesViewModel(
     private val repository: ExpenseRepository,
-    private val currentUserId: String,
     private val appContext: Context
 ) : ViewModel() {
 
@@ -48,12 +46,12 @@ class ExpensesViewModel(
     private val _userMessages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val userMessages: SharedFlow<String> = _userMessages.asSharedFlow()
 
-    val profileState: StateFlow<UiState<UserProfile?>> = repository.observeProfile(currentUserId)
+    val profileState: StateFlow<UiState<UserProfile?>> = repository.observeProfile()
         .map<UserProfile?, UiState<UserProfile?>> { UiState.Success(it) }
         .catch { error ->
-            val root = unwrapFirestoreOrRethrow(error)
-            Log.w(TAG, "Error observing profile", root)
-            emit(UiState.Error(root.message ?: "Failed to load profile"))
+            if (error is CancellationException) throw error
+            Log.w(TAG, "Error loading local profile", error)
+            emit(UiState.Error(error.message ?: "Failed to load profile"))
         }
         .stateIn(
             scope = viewModelScope,
@@ -61,12 +59,12 @@ class ExpensesViewModel(
             initialValue = UiState.Loading
         )
 
-    val monthsState: StateFlow<UiState<List<ExpenseMonth>>> = repository.observeMonths(currentUserId)
+    val monthsState: StateFlow<UiState<List<ExpenseMonth>>> = repository.observeMonths()
         .map<List<ExpenseMonth>, UiState<List<ExpenseMonth>>> { UiState.Success(it) }
         .catch { error ->
-            val root = unwrapFirestoreOrRethrow(error)
-            Log.w(TAG, "Error observing months", root)
-            emit(UiState.Error(root.message ?: "Failed to load monthly sheets"))
+            if (error is CancellationException) throw error
+            Log.w(TAG, "Error loading local monthly sheets", error)
+            emit(UiState.Error(error.message ?: "Failed to load monthly sheets"))
         }
         .stateIn(
             scope = viewModelScope,
@@ -79,7 +77,7 @@ class ExpensesViewModel(
             if (monthId.isNullOrBlank()) {
                 flowOf(UiState.Success(emptyList()))
             } else {
-                repository.observeEntries(currentUserId, monthId)
+                repository.observeEntries(monthId)
                     .onEach { entries ->
                         val month = (monthsState.value as? UiState.Success)?.data
                             ?.firstOrNull { it.id == monthId }
@@ -89,9 +87,9 @@ class ExpensesViewModel(
                     }
                     .map<List<ExpenseEntry>, UiState<List<ExpenseEntry>>> { UiState.Success(it) }
                     .catch { error ->
-                        val root = unwrapFirestoreOrRethrow(error)
-                        Log.w(TAG, "Error observing entries for $monthId", root)
-                        emit(UiState.Error(root.message ?: "Failed to load expenses"))
+                        if (error is CancellationException) throw error
+                        Log.w(TAG, "Error loading local entries for $monthId", error)
+                        emit(UiState.Error(error.message ?: "Failed to load expenses"))
                     }
             }
         }
@@ -110,18 +108,15 @@ class ExpensesViewModel(
     }
 
     fun saveProfile(fullName: String, mobileNumber: String, onSaved: () -> Unit = {}) {
-        val currentProfile = (profileState.value as? UiState.Success)?.data
         viewModelScope.launch {
             _isSaving.value = true
             val result = repository.saveProfile(
-                userId = currentUserId,
                 fullName = fullName,
-                mobileNumber = mobileNumber,
-                existingProfile = currentProfile
+                mobileNumber = mobileNumber
             )
             _isSaving.value = false
             result.onSuccess {
-                _userMessages.tryEmit("Profile saved successfully")
+                _userMessages.tryEmit("Profile saved locally")
                 onSaved()
             }.onFailure { err ->
                 _userMessages.tryEmit(err.message ?: "Could not save profile")
@@ -133,7 +128,6 @@ class ExpensesViewModel(
         viewModelScope.launch {
             _isSaving.value = true
             val result = repository.createMonth(
-                userId = currentUserId,
                 year = year,
                 month = month,
                 appContext = appContext
@@ -153,7 +147,7 @@ class ExpensesViewModel(
     fun deleteMonth(month: ExpenseMonth) {
         viewModelScope.launch {
             _isSaving.value = true
-            val result = repository.deleteMonth(currentUserId, month, appContext)
+            val result = repository.deleteMonth(month, appContext)
             _isSaving.value = false
             result.onSuccess {
                 if (_selectedMonthId.value == month.id) {
@@ -175,7 +169,6 @@ class ExpensesViewModel(
         viewModelScope.launch {
             _isSaving.value = true
             val result = repository.upsertEntry(
-                userId = currentUserId,
                 month = month,
                 input = input,
                 existingEntry = existingEntry
@@ -200,7 +193,7 @@ class ExpensesViewModel(
     fun deleteExpenseEntry(month: ExpenseMonth, dayOfMonth: Int) {
         viewModelScope.launch {
             _isSaving.value = true
-            val result = repository.deleteEntry(currentUserId, month.id, dayOfMonth)
+            val result = repository.deleteEntry(month.id, dayOfMonth)
             _isSaving.value = false
             result.onSuccess {
                 val dateLabel = DateAndCurrencyUtils.formatShortDate(
@@ -262,14 +255,6 @@ class ExpensesViewModel(
                 Log.w(TAG, "Background CSV sync warning: ${e.message}")
             }
         }
-    }
-
-    private fun unwrapFirestoreOrRethrow(error: Throwable): Throwable {
-        val firestoreError = generateSequence(error) { it.cause }
-            .filterIsInstance<FirebaseFirestoreException>()
-            .firstOrNull()
-        if (firestoreError == null && error is CancellationException) throw error
-        return firestoreError ?: error
     }
 
     private companion object {

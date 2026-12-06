@@ -2,32 +2,29 @@
     <string name="app_name">Your Expenses</string>
     <string name="app_tagline">Daily Commute, Duty &amp; Monthly Expense Ledger</string>
 
-    <!-- Auth -->
-    <string name="sign_in_with_google">Sign in with Google</string>
-    <string name="sign_in_subtitle">Securely back up your monthly expense sheets and sync across devices.</string>
-    <string name="sign_out">Sign Out</string>
-
-    <!-- Profile Setup & Edit -->
+    <!-- Welcome & Profile -->
     <string name="profile_setup_title">Welcome to Your Expenses</string>
-    <string name="profile_setup_subtitle">Enter your name and mobile number. These appear on your dashboard and exported PDF reports, and you can edit them anytime.</string>
-    <string name="edit_profile_title">Edit Profile Details</string>
+    <string name="profile_setup_subtitle">Enter your full name and 10-digit mobile number to get started. Your details are saved locally on your device and can be edited anytime.</string>
+    <string name="profile_section_title">Profile</string>
+    <string name="edit_profile_title">Edit Profile</string>
+    <string name="action_edit_profile">Edit Profile</string>
     <string name="label_full_name">Full Name</string>
     <string name="placeholder_full_name">e.g. Soumajit Maity</string>
     <string name="label_mobile_number">Mobile Number</string>
-    <string name="placeholder_mobile_number">e.g. 7585081578</string>
-    <string name="action_save_continue">Save &amp; Continue</string>
+    <string name="placeholder_mobile_number">10-digit mobile number</string>
+    <string name="action_continue">Continue</string>
     <string name="action_save_changes">Save Changes</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_delete">Delete</string>
     <string name="action_edit">Edit</string>
     <string name="error_name_required">Please enter your full name.</string>
-    <string name="error_mobile_invalid">Please enter a valid 7 to 20 digit mobile number.</string>
+    <string name="error_mobile_invalid">Please enter a valid 10-digit mobile number.</string>
 
     <!-- Dashboard -->
     <string name="dashboard_current_month_label">CURRENT MONTH</string>
     <string name="dashboard_days_in_month_format">%1$d Days in %2$s</string>
     <string name="dashboard_add_new_month">Add New Month</string>
-    <string name="dashboard_add_month_subtitle">Creates a cloud ledger and auto-generates a CSV sheet in your YourExpenses folder.</string>
+    <string name="dashboard_add_month_subtitle">Creates a local monthly ledger and auto-generates a CSV sheet in your YourExpenses folder.</string>
     <string name="dashboard_create_month_button">Add Month Sheet</string>
     <string name="dashboard_your_months">Monthly Expense Files</string>
     <string name="dashboard_no_months_title">No Monthly Sheets Yet</string>
@@ -36,7 +33,7 @@
     <string name="dashboard_open_current_month">Open Current Month</string>
     <string name="dashboard_create_current_month">Start This Month</string>
     <string name="confirm_delete_month_title">Delete Monthly Sheet?</string>
-    <string name="confirm_delete_month_body">This will permanently remove %1$s %2$d and all its recorded expenses from your account and local folder.</string>
+    <string name="confirm_delete_month_body">This will permanently remove %1$s %2$d and all its recorded expenses from this device and local folder.</string>
 
     <!-- Month Sheet & Expense Popup -->
     <string name="action_add_expense">Add Expense</string>

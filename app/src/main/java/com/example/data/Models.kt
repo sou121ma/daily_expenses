@@ -1,41 +1,56 @@
 package com.example.data
 
 import androidx.annotation.Keep
-import com.google.firebase.Timestamp
-import com.google.firebase.firestore.DocumentId
-import com.google.firebase.firestore.IgnoreExtraProperties
-import com.google.firebase.firestore.ServerTimestamp
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
 
 @Keep
-@IgnoreExtraProperties
+@Entity(tableName = "user_profile")
 data class UserProfile(
-    @DocumentId val id: String = "",
-    val userId: String = "",
+    @PrimaryKey val id: Int = LOCAL_PROFILE_ID,
     val fullName: String = "",
     val mobileNumber: String = "",
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
-)
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+) {
+    companion object {
+        const val LOCAL_PROFILE_ID = 1
+    }
+}
 
 @Keep
-@IgnoreExtraProperties
+@Entity(tableName = "expense_months")
 data class ExpenseMonth(
-    @DocumentId val id: String = "",
-    val userId: String = "",
+    @PrimaryKey val id: String = "",
     val year: Long = 2026L,
     val month: Long = 1L,
     val monthName: String = "",
     val daysInMonth: Long = 30L,
     val fileName: String = "",
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
 )
 
 @Keep
-@IgnoreExtraProperties
+@Entity(
+    tableName = "expense_entries",
+    foreignKeys = [
+        ForeignKey(
+            entity = ExpenseMonth::class,
+            parentColumns = ["id"],
+            childColumns = ["monthId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [
+        Index(value = ["monthId"]),
+        Index(value = ["monthId", "dayOfMonth"], unique = true)
+    ]
+)
 data class ExpenseEntry(
-    @DocumentId val id: String = "",
-    val userId: String = "",
+    @PrimaryKey val id: String = "",
     val monthId: String = "",
     val dayOfMonth: Long = 1L,
     val autoAmount: Double = 0.0,
@@ -48,8 +63,8 @@ data class ExpenseEntry(
     val extraAmount: Double = 0.0,
     val note: String = "",
     val totalAmount: Double = 0.0,
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
 ) {
     fun computedTotal(): Double =
         autoAmount + trainAmount + metroAmount + tiffinAmount + busAmount + launchAmount + extraAmount

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -24,7 +23,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
@@ -33,7 +31,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Person
-import com.example.ui.components.AppIcons
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -76,6 +74,7 @@ import com.example.data.DateAndCurrencyUtils
 import com.example.data.ExpenseMonth
 import com.example.data.UiState
 import com.example.data.UserProfile
+import com.example.ui.components.AppIcons
 import com.example.ui.components.CreatorFooter
 import com.example.ui.theme.DeepForestHeroEnd
 import com.example.ui.theme.DeepForestHeroStart
@@ -92,8 +91,7 @@ fun DashboardScreen(
     onEditProfile: (fullName: String, mobileNumber: String) -> Unit,
     onAddMonth: (year: Int, month: Int) -> Unit,
     onOpenMonth: (ExpenseMonth) -> Unit,
-    onDeleteMonth: (ExpenseMonth) -> Unit,
-    onSignOut: () -> Unit
+    onDeleteMonth: (ExpenseMonth) -> Unit
 ) {
     val todayInfo = remember { DateAndCurrencyUtils.currentDateInfo() }
     var selectedNewMonth by remember { mutableIntStateOf(todayInfo.month) }
@@ -141,16 +139,6 @@ fun DashboardScreen(
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
-                    IconButton(
-                        onClick = onSignOut,
-                        modifier = Modifier.testTag("dashboard_sign_out_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ExitToApp,
-                            contentDescription = stringResource(R.string.sign_out),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background
@@ -190,7 +178,15 @@ fun DashboardScreen(
                     )
                 }
 
-                // 2. Add New Month Section (auto-creates local CSV file in YourExpenses folder)
+                // 2. Profile Section (Saved Name, Mobile Number & Edit Profile button)
+                item(key = "profile_section_card") {
+                    ProfileSectionCard(
+                        profile = profile,
+                        onEditProfileClick = { showEditProfileDialog = true }
+                    )
+                }
+
+                // 3. Add New Month Section (auto-creates local CSV file in YourExpenses folder)
                 item(key = "add_new_month_card") {
                     Card(
                         modifier = Modifier
@@ -390,7 +386,7 @@ fun DashboardScreen(
                     }
                 }
 
-                // 3. Monthly Expense Files Header
+                // 4. Monthly Expense Files Header
                 item(key = "months_header") {
                     Row(
                         modifier = Modifier
@@ -420,7 +416,7 @@ fun DashboardScreen(
                     }
                 }
 
-                // 4. Monthly Files List (responsive 1 or 2 columns)
+                // 5. Monthly Files List (responsive 1 or 2 columns)
                 item(key = "months_grid") {
                     when (monthsState) {
                         is UiState.Loading -> {
@@ -496,7 +492,7 @@ fun DashboardScreen(
                     }
                 }
 
-                // 5. Creator Footer & Help Me Section
+                // 6. Creator Footer & Help Me Section
                 item(key = "creator_footer") {
                     CreatorFooter()
                 }
@@ -552,6 +548,104 @@ fun DashboardScreen(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun ProfileSectionCard(
+    profile: UserProfile,
+    onEditProfileClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("profile_section_card"),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Person,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.profile_section_title),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = profile.fullName,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("profile_saved_name")
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Phone,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = profile.mobileNumber,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = JetBrainsMonoFamily
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("profile_saved_mobile")
+                    )
+                }
+            }
+
+            OutlinedButton(
+                onClick = onEditProfileClick,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("profile_section_edit_button"),
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Edit,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.action_edit_profile),
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
+        }
     }
 }
 

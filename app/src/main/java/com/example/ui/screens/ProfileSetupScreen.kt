@@ -21,8 +21,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AccountBox
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material3.AlertDialog
@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -53,11 +54,10 @@ import com.example.ui.components.CreatorFooter
 
 @Composable
 fun ProfileSetupScreen(
-    initialName: String,
     isSaving: Boolean,
     onSaveProfile: (fullName: String, mobileNumber: String) -> Unit
 ) {
-    var fullName by remember(initialName) { mutableStateOf(initialName) }
+    var fullName by remember { mutableStateOf("") }
     var mobileNumber by remember { mutableStateOf("") }
     var nameError by remember { mutableStateOf<String?>(null) }
     var mobileError by remember { mutableStateOf<String?>(null) }
@@ -109,6 +109,7 @@ fun ProfileSetupScreen(
                     Text(
                         text = stringResource(R.string.profile_setup_title),
                         style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
@@ -140,16 +141,20 @@ fun ProfileSetupScreen(
                     OutlinedTextField(
                         value = mobileNumber,
                         onValueChange = { input ->
-                            mobileNumber = input.filter { it.isDigit() || it == '+' || it == ' ' || it == '-' }.take(20)
+                            mobileNumber = input.filter { it.isDigit() }.take(10)
                             mobileError = null
                         },
                         label = { Text(stringResource(R.string.label_mobile_number)) },
                         placeholder = { Text(stringResource(R.string.placeholder_mobile_number)) },
                         leadingIcon = { Icon(Icons.Filled.Phone, contentDescription = null) },
                         isError = mobileError != null,
-                        supportingText = mobileError?.let { msg -> { Text(msg) } },
+                        supportingText = {
+                            Text(
+                                text = mobileError ?: "${mobileNumber.length}/10 digits"
+                            )
+                        },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("profile_mobile_input")
@@ -158,26 +163,25 @@ fun ProfileSetupScreen(
                     Button(
                         onClick = {
                             val trimmedName = fullName.trim()
-                            val trimmedMobile = mobileNumber.trim()
-                            val digitCount = trimmedMobile.count { it.isDigit() }
+                            val digitsMobile = mobileNumber.filter { it.isDigit() }
                             var valid = true
                             if (trimmedName.isEmpty()) {
                                 nameError = nameRequiredMsg
                                 valid = false
                             }
-                            if (trimmedMobile.length !in 7..20 || digitCount < 7) {
+                            if (digitsMobile.length != 10) {
                                 mobileError = mobileInvalidMsg
                                 valid = false
                             }
                             if (valid) {
-                                onSaveProfile(trimmedName, trimmedMobile)
+                                onSaveProfile(trimmedName, digitsMobile)
                             }
                         },
                         enabled = !isSaving,
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 52.dp)
-                            .testTag("profile_save_button"),
+                            .testTag("profile_continue_button"),
                         shape = RoundedCornerShape(14.dp)
                     ) {
                         if (isSaving) {
@@ -187,13 +191,17 @@ fun ProfileSetupScreen(
                                 strokeWidth = 2.dp
                             )
                         } else {
+                            Text(
+                                text = stringResource(R.string.action_continue),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
                             Icon(
-                                imageVector = Icons.Filled.Check,
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                                 contentDescription = null,
                                 modifier = Modifier.size(20.dp)
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(text = stringResource(R.string.action_save_continue))
                         }
                     }
                 }
@@ -213,7 +221,9 @@ fun EditProfileDialog(
     onConfirm: (fullName: String, mobileNumber: String) -> Unit
 ) {
     var fullName by remember(currentName) { mutableStateOf(currentName) }
-    var mobileNumber by remember(currentMobile) { mutableStateOf(currentMobile) }
+    var mobileNumber by remember(currentMobile) {
+        mutableStateOf(currentMobile.filter { it.isDigit() }.take(10))
+    }
     var nameError by remember { mutableStateOf<String?>(null) }
     var mobileError by remember { mutableStateOf<String?>(null) }
 
@@ -249,15 +259,19 @@ fun EditProfileDialog(
                 OutlinedTextField(
                     value = mobileNumber,
                     onValueChange = { input ->
-                        mobileNumber = input.filter { it.isDigit() || it == '+' || it == ' ' || it == '-' }.take(20)
+                        mobileNumber = input.filter { it.isDigit() }.take(10)
                         mobileError = null
                     },
                     label = { Text(stringResource(R.string.label_mobile_number)) },
                     leadingIcon = { Icon(Icons.Filled.Phone, contentDescription = null) },
                     isError = mobileError != null,
-                    supportingText = mobileError?.let { msg -> { Text(msg) } },
+                    supportingText = {
+                        Text(
+                            text = mobileError ?: "${mobileNumber.length}/10 digits"
+                        )
+                    },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("edit_profile_mobile_input")
@@ -268,19 +282,18 @@ fun EditProfileDialog(
             Button(
                 onClick = {
                     val trimmedName = fullName.trim()
-                    val trimmedMobile = mobileNumber.trim()
-                    val digitCount = trimmedMobile.count { it.isDigit() }
+                    val digitsMobile = mobileNumber.filter { it.isDigit() }
                     var valid = true
                     if (trimmedName.isEmpty()) {
                         nameError = nameRequiredMsg
                         valid = false
                     }
-                    if (trimmedMobile.length !in 7..20 || digitCount < 7) {
+                    if (digitsMobile.length != 10) {
                         mobileError = mobileInvalidMsg
                         valid = false
                     }
                     if (valid) {
-                        onConfirm(trimmedName, trimmedMobile)
+                        onConfirm(trimmedName, digitsMobile)
                     }
                 },
                 enabled = !isSaving,
