@@ -1,0 +1,279 @@
+package com.example.ui.viewmodel
+
+import android.content.Context
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.DateAndCurrencyUtils
+import com.example.data.ExpenseEntry
+import com.example.data.ExpenseEntryInput
+import com.example.data.ExpenseMonth
+import com.example.data.ExpenseRepository
+import com.example.data.MonthlyFileExporter
+import com.example.data.UiState
+import com.example.data.UserProfile
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ExpensesViewModel(
+    private val repository: ExpenseRepository,
+    private val currentUserId: String,
+    private val appContext: Context
+) : ViewModel() {
+
+    private val _selectedMonthId = MutableStateFlow<String?>(null)
+    val selectedMonthId: StateFlow<String?> = _selectedMonthId.asStateFlow()
+
+    private val _isSaving = MutableStateFlow(false)
+    val isSaving: StateFlow<Boolean> = _isSaving.asStateFlow()
+
+    private val _userMessages = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val userMessages: SharedFlow<String> = _userMessages.asSharedFlow()
+
+    val profileState: StateFlow<UiState<UserProfile?>> = repository.observeProfile(currentUserId)
+        .map<UserProfile?, UiState<UserProfile?>> { UiState.Success(it) }
+        .catch { error ->
+            val root = unwrapFirestoreOrRethrow(error)
+            Log.w(TAG, "Error observing profile", root)
+            emit(UiState.Error(root.message ?: "Failed to load profile"))
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = UiState.Loading
+        )
+
+    val monthsState: StateFlow<UiState<List<ExpenseMonth>>> = repository.observeMonths(currentUserId)
+        .map<List<ExpenseMonth>, UiState<List<ExpenseMonth>>> { UiState.Success(it) }
+        .catch { error ->
+            val root = unwrapFirestoreOrRethrow(error)
+            Log.w(TAG, "Error observing months", root)
+            emit(UiState.Error(root.message ?: "Failed to load monthly sheets"))
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = UiState.Loading
+        )
+
+    val selectedMonthEntriesState: StateFlow<UiState<List<ExpenseEntry>>> = _selectedMonthId
+        .flatMapLatest { monthId ->
+            if (monthId.isNullOrBlank()) {
+                flowOf(UiState.Success(emptyList()))
+            } else {
+                repository.observeEntries(currentUserId, monthId)
+                    .onEach { entries ->
+                        val month = (monthsState.value as? UiState.Success)?.data
+                            ?.firstOrNull { it.id == monthId }
+                        if (month != null) {
+                            syncCsvInBackground(month, entries)
+                        }
+                    }
+                    .map<List<ExpenseEntry>, UiState<List<ExpenseEntry>>> { UiState.Success(it) }
+                    .catch { error ->
+                        val root = unwrapFirestoreOrRethrow(error)
+                        Log.w(TAG, "Error observing entries for $monthId", root)
+                        emit(UiState.Error(root.message ?: "Failed to load expenses"))
+                    }
+            }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = UiState.Loading
+        )
+
+    fun openMonth(monthId: String) {
+        _selectedMonthId.value = monthId
+    }
+
+    fun closeMonth() {
+        _selectedMonthId.value = null
+    }
+
+    fun saveProfile(fullName: String, mobileNumber: String, onSaved: () -> Unit = {}) {
+        val currentProfile = (profileState.value as? UiState.Success)?.data
+        viewModelScope.launch {
+            _isSaving.value = true
+            val result = repository.saveProfile(
+                userId = currentUserId,
+                fullName = fullName,
+                mobileNumber = mobileNumber,
+                existingProfile = currentProfile
+            )
+            _isSaving.value = false
+            result.onSuccess {
+                _userMessages.tryEmit("Profile saved successfully")
+                onSaved()
+            }.onFailure { err ->
+                _userMessages.tryEmit(err.message ?: "Could not save profile")
+            }
+        }
+    }
+
+    fun addNewMonth(year: Int, month: Int, openImmediately: Boolean = true) {
+        viewModelScope.launch {
+            _isSaving.value = true
+            val result = repository.createMonth(
+                userId = currentUserId,
+                year = year,
+                month = month,
+                appContext = appContext
+            )
+            _isSaving.value = false
+            result.onSuccess { created ->
+                _userMessages.tryEmit("Created ${created.monthName} ${created.year} • Saved ${created.fileName}")
+                if (openImmediately) {
+                    _selectedMonthId.value = created.id
+                }
+            }.onFailure { err ->
+                _userMessages.tryEmit(err.message ?: "Could not add month")
+            }
+        }
+    }
+
+    fun deleteMonth(month: ExpenseMonth) {
+        viewModelScope.launch {
+            _isSaving.value = true
+            val result = repository.deleteMonth(currentUserId, month, appContext)
+            _isSaving.value = false
+            result.onSuccess {
+                if (_selectedMonthId.value == month.id) {
+                    _selectedMonthId.value = null
+                }
+                _userMessages.tryEmit("Deleted ${month.monthName} ${month.year}")
+            }.onFailure { err ->
+                _userMessages.tryEmit(err.message ?: "Could not delete month")
+            }
+        }
+    }
+
+    fun saveExpenseEntry(
+        month: ExpenseMonth,
+        input: ExpenseEntryInput,
+        existingEntry: ExpenseEntry?,
+        onSaved: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            _isSaving.value = true
+            val result = repository.upsertEntry(
+                userId = currentUserId,
+                month = month,
+                input = input,
+                existingEntry = existingEntry
+            )
+            _isSaving.value = false
+            result.onSuccess {
+                val dateLabel = DateAndCurrencyUtils.formatShortDate(
+                    month.year.toInt(),
+                    month.month.toInt(),
+                    input.dayOfMonth
+                )
+                _userMessages.tryEmit(
+                    "Saved $dateLabel (${DateAndCurrencyUtils.formatInr(input.totalAmount)})"
+                )
+                onSaved()
+            }.onFailure { err ->
+                _userMessages.tryEmit(err.message ?: "Could not save expense")
+            }
+        }
+    }
+
+    fun deleteExpenseEntry(month: ExpenseMonth, dayOfMonth: Int) {
+        viewModelScope.launch {
+            _isSaving.value = true
+            val result = repository.deleteEntry(currentUserId, month.id, dayOfMonth)
+            _isSaving.value = false
+            result.onSuccess {
+                val dateLabel = DateAndCurrencyUtils.formatShortDate(
+                    month.year.toInt(),
+                    month.month.toInt(),
+                    dayOfMonth
+                )
+                _userMessages.tryEmit("Deleted expense for $dateLabel")
+            }.onFailure { err ->
+                _userMessages.tryEmit(err.message ?: "Could not delete expense")
+            }
+        }
+    }
+
+    fun exportAndSharePdf(context: Context, month: ExpenseMonth, entries: List<ExpenseEntry>) {
+        val profile = (profileState.value as? UiState.Success)?.data
+        viewModelScope.launch {
+            try {
+                val pdfFile = withContext(Dispatchers.IO) {
+                    MonthlyFileExporter.generateMonthlyPdf(appContext, profile, month, entries)
+                }
+                MonthlyFileExporter.shareFile(
+                    context = context,
+                    file = pdfFile,
+                    mimeType = "application/pdf",
+                    chooserTitle = "Share ${month.monthName} ${month.year} PDF"
+                )
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to export PDF", e)
+                _userMessages.tryEmit("PDF export failed: ${e.localizedMessage ?: "Unknown error"}")
+            }
+        }
+    }
+
+    fun shareMonthlyCsv(context: Context, month: ExpenseMonth, entries: List<ExpenseEntry>) {
+        viewModelScope.launch {
+            try {
+                val csvFile = withContext(Dispatchers.IO) {
+                    MonthlyFileExporter.writeMonthlyCsvFile(appContext, month, entries)
+                }
+                MonthlyFileExporter.shareFile(
+                    context = context,
+                    file = csvFile,
+                    mimeType = "text/csv",
+                    chooserTitle = "Share ${month.fileName}"
+                )
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to share CSV", e)
+                _userMessages.tryEmit("CSV share failed: ${e.localizedMessage ?: "Unknown error"}")
+            }
+        }
+    }
+
+    private fun syncCsvInBackground(month: ExpenseMonth, entries: List<ExpenseEntry>) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                MonthlyFileExporter.writeMonthlyCsvFile(appContext, month, entries)
+            } catch (e: Exception) {
+                Log.w(TAG, "Background CSV sync warning: ${e.message}")
+            }
+        }
+    }
+
+    private fun unwrapFirestoreOrRethrow(error: Throwable): Throwable {
+        val firestoreError = generateSequence(error) { it.cause }
+            .filterIsInstance<FirebaseFirestoreException>()
+            .firstOrNull()
+        if (firestoreError == null && error is CancellationException) throw error
+        return firestoreError ?: error
+    }
+
+    private companion object {
+        const val TAG = "ExpensesVM"
+        const val STOP_TIMEOUT_MILLIS = 5000L
+    }
+}

@@ -1,0 +1,165 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL PRIMITIVE HELPERS ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isNonNegAmount(val) {
+      return val is number && val >= 0 && val <= 1000000;
+    }
+
+    function isValidTotalAmount(val) {
+      return val is number && val >= 0 && val <= 7000000;
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['userId', 'fullName', 'mobileNumber', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['userId', 'fullName', 'mobileNumber', 'createdAt', 'updatedAt']) &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.userId == userId &&
+             data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 80 &&
+             data.mobileNumber is string && data.mobileNumber.size() >= 7 && data.mobileNumber.size() <= 20 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidExpenseMonth(data, userId) {
+      return data.keys().hasAll(['userId', 'year', 'month', 'monthName', 'daysInMonth', 'fileName', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['userId', 'year', 'month', 'monthName', 'daysInMonth', 'fileName', 'createdAt', 'updatedAt']) &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.userId == userId &&
+             data.year is int && data.year >= 2000 && data.year <= 2100 &&
+             data.month is int && data.month >= 1 && data.month <= 12 &&
+             data.monthName is string && data.monthName.size() >= 1 && data.monthName.size() <= 30 &&
+             data.daysInMonth is int && data.daysInMonth >= 28 && data.daysInMonth <= 31 &&
+             data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 120 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidExpenseEntry(data, userId, monthId) {
+      return data.keys().hasAll([
+               'userId', 'monthId', 'dayOfMonth',
+               'autoAmount', 'trainAmount', 'metroAmount', 'tiffinAmount',
+               'busAmount', 'launchAmount', 'launchTag', 'extraAmount',
+               'note', 'totalAmount', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'monthId', 'dayOfMonth',
+               'autoAmount', 'trainAmount', 'metroAmount', 'tiffinAmount',
+               'busAmount', 'launchAmount', 'launchTag', 'extraAmount',
+               'note', 'totalAmount', 'createdAt', 'updatedAt'
+             ]) &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.userId == userId &&
+             data.monthId is string && data.monthId.size() >= 1 && data.monthId.size() <= 32 &&
+             data.monthId == monthId &&
+             data.dayOfMonth is int && data.dayOfMonth >= 1 && data.dayOfMonth <= 31 &&
+             isNonNegAmount(data.autoAmount) &&
+             isNonNegAmount(data.trainAmount) &&
+             isNonNegAmount(data.metroAmount) &&
+             isNonNegAmount(data.tiffinAmount) &&
+             isNonNegAmount(data.busAmount) &&
+             isNonNegAmount(data.launchAmount) &&
+             data.launchTag is string && data.launchTag.size() <= 30 &&
+             isNonNegAmount(data.extraAmount) &&
+             data.note is string && data.note.size() <= 200 &&
+             isValidTotalAmount(data.totalAmount) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- USER PROFILE (PII strictly isolated to owner, no list) ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'mobileNumber', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // --- MONTHLY EXPENSE SHEETS ---
+      match /months/{monthId} {
+        allow get: if isOwner(userId) && isValidId(monthId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(monthId) &&
+                         isValidExpenseMonth(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(monthId) &&
+                         isValidExpenseMonth(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().year == existing().year &&
+                         incoming().month == existing().month &&
+                         incoming().daysInMonth == existing().daysInMonth &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['fileName', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(monthId);
+
+        // --- DAILY EXPENSE ENTRIES ---
+        match /entries/{dayId} {
+          allow get: if isOwner(userId) && isValidId(monthId) && isValidId(dayId);
+          allow list: if isOwner(userId) && isValidId(monthId);
+
+          allow create: if isOwner(userId) &&
+                           isValidId(monthId) &&
+                           isValidId(dayId) &&
+                           isValidExpenseEntry(incoming(), userId, monthId) &&
+                           exists(/databases/$(database)/documents/users/$(userId)/months/$(monthId));
+
+          allow update: if isOwner(userId) &&
+                           isValidId(monthId) &&
+                           isValidId(dayId) &&
+                           isValidExpenseEntry(incoming(), userId, monthId) &&
+                           incoming().userId == existing().userId &&
+                           incoming().monthId == existing().monthId &&
+                           incoming().dayOfMonth == existing().dayOfMonth &&
+                           incoming().createdAt == existing().createdAt &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'autoAmount', 'trainAmount', 'metroAmount', 'tiffinAmount',
+                             'busAmount', 'launchAmount', 'launchTag', 'extraAmount',
+                             'note', 'totalAmount', 'updatedAt'
+                           ]);
+
+          allow delete: if isOwner(userId) && isValidId(monthId) && isValidId(dayId);
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Your Expenses",
+  "description": "Personal daily & monthly expense tracker with automated monthly sheets, category totals, PDF duty/expense list export, and cloud backup.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

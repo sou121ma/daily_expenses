@@ -1,0 +1,182 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Personal profile for Your Expenses storing the user's editable display name and mobile number.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID of the owner."
+        },
+        "fullName": {
+          "type": "string",
+          "description": "User's full name shown in dashboard and exported PDF reports (1-80 chars)."
+        },
+        "mobileNumber": {
+          "type": "string",
+          "description": "User's mobile phone number shown in profile and exported PDF reports (7-20 chars)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created; clients must submit FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated; clients must submit FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "fullName", "mobileNumber", "createdAt", "updatedAt"]
+    },
+    "ExpenseMonth": {
+      "title": "ExpenseMonth",
+      "description": "A monthly expense sheet file container (e.g. November 2026) with automated local CSV file metadata.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID of the owner."
+        },
+        "year": {
+          "type": "integer",
+          "description": "4-digit calendar year (2000-2100)."
+        },
+        "month": {
+          "type": "integer",
+          "description": "Calendar month number (1 = January .. 12 = December)."
+        },
+        "monthName": {
+          "type": "string",
+          "description": "Full English month name (e.g. November, December)."
+        },
+        "daysInMonth": {
+          "type": "integer",
+          "description": "Exact number of days in this month/year (28-31)."
+        },
+        "fileName": {
+          "type": "string",
+          "description": "Generated local CSV file name inside the YourExpenses app folder."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the month sheet was created; clients must submit FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the month sheet was last updated; clients must submit FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "year", "month", "monthName", "daysInMonth", "fileName", "createdAt", "updatedAt"]
+    },
+    "ExpenseEntry": {
+      "title": "ExpenseEntry",
+      "description": "Single day row inside a monthly expense sheet matching the Excel categories (Auto, Train, Metro, Tiffin, Bus, Launch, Extra, Total).",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID of the owner."
+        },
+        "monthId": {
+          "type": "string",
+          "description": "Parent ExpenseMonth document ID (YYYY-MM)."
+        },
+        "dayOfMonth": {
+          "type": "integer",
+          "description": "Day of the month (1-31)."
+        },
+        "autoAmount": {
+          "type": "number",
+          "description": "Auto fare amount in INR."
+        },
+        "trainAmount": {
+          "type": "number",
+          "description": "Train fare amount in INR."
+        },
+        "metroAmount": {
+          "type": "number",
+          "description": "Metro fare amount in INR."
+        },
+        "tiffinAmount": {
+          "type": "number",
+          "description": "Tiffin expense amount in INR."
+        },
+        "busAmount": {
+          "type": "number",
+          "description": "Bus fare amount in INR."
+        },
+        "launchAmount": {
+          "type": "number",
+          "description": "Launch/Lunch expense amount in INR."
+        },
+        "launchTag": {
+          "type": "string",
+          "description": "Optional status tag for Launch column such as 'Bank' when paid via bank or canteen."
+        },
+        "extraAmount": {
+          "type": "number",
+          "description": "Extra miscellaneous expense amount in INR."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional duty or expense note for the day (0-200 chars)."
+        },
+        "totalAmount": {
+          "type": "number",
+          "description": "Automatically calculated sum of all numeric category amounts for the day."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the day entry was created; clients must submit FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the day entry was last updated; clients must submit FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "monthId",
+        "dayOfMonth",
+        "autoAmount",
+        "trainAmount",
+        "metroAmount",
+        "tiffinAmount",
+        "busAmount",
+        "launchAmount",
+        "launchTag",
+        "extraAmount",
+        "note",
+        "totalAmount",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private user profile storing name and mobile number, readable and writable only by the authenticated owner."
+    },
+    "/users/{userId}/months/{monthId}": {
+      "schema": {
+        "$ref": "#/entities/ExpenseMonth"
+      },
+      "description": "User's monthly expense sheet documents keyed by YYYY-MM."
+    },
+    "/users/{userId}/months/{monthId}/entries/{dayId}": {
+      "schema": {
+        "$ref": "#/entities/ExpenseEntry"
+      },
+      "description": "Daily expense rows belonging to a specific monthly expense sheet, keyed by day_DD."
+    }
+  }
+}

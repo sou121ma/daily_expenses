@@ -1,0 +1,89 @@
+<resources>
+    <string name="app_name">Your Expenses</string>
+    <string name="app_tagline">Daily Commute, Duty &amp; Monthly Expense Ledger</string>
+
+    <!-- Auth -->
+    <string name="sign_in_with_google">Sign in with Google</string>
+    <string name="sign_in_subtitle">Securely back up your monthly expense sheets and sync across devices.</string>
+    <string name="sign_out">Sign Out</string>
+
+    <!-- Profile Setup & Edit -->
+    <string name="profile_setup_title">Welcome to Your Expenses</string>
+    <string name="profile_setup_subtitle">Enter your name and mobile number. These appear on your dashboard and exported PDF reports, and you can edit them anytime.</string>
+    <string name="edit_profile_title">Edit Profile Details</string>
+    <string name="label_full_name">Full Name</string>
+    <string name="placeholder_full_name">e.g. Soumajit Maity</string>
+    <string name="label_mobile_number">Mobile Number</string>
+    <string name="placeholder_mobile_number">e.g. 7585081578</string>
+    <string name="action_save_continue">Save &amp; Continue</string>
+    <string name="action_save_changes">Save Changes</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_edit">Edit</string>
+    <string name="error_name_required">Please enter your full name.</string>
+    <string name="error_mobile_invalid">Please enter a valid 7 to 20 digit mobile number.</string>
+
+    <!-- Dashboard -->
+    <string name="dashboard_current_month_label">CURRENT MONTH</string>
+    <string name="dashboard_days_in_month_format">%1$d Days in %2$s</string>
+    <string name="dashboard_add_new_month">Add New Month</string>
+    <string name="dashboard_add_month_subtitle">Creates a cloud ledger and auto-generates a CSV sheet in your YourExpenses folder.</string>
+    <string name="dashboard_create_month_button">Add Month Sheet</string>
+    <string name="dashboard_your_months">Monthly Expense Files</string>
+    <string name="dashboard_no_months_title">No Monthly Sheets Yet</string>
+    <string name="dashboard_no_months_body">Pick a month and year above to automatically generate your first monthly expense sheet file.</string>
+    <string name="dashboard_open_sheet">Open Sheet</string>
+    <string name="dashboard_open_current_month">Open Current Month</string>
+    <string name="dashboard_create_current_month">Start This Month</string>
+    <string name="confirm_delete_month_title">Delete Monthly Sheet?</string>
+    <string name="confirm_delete_month_body">This will permanently remove %1$s %2$d and all its recorded expenses from your account and local folder.</string>
+
+    <!-- Month Sheet & Expense Popup -->
+    <string name="action_add_expense">Add Expense</string>
+    <string name="action_export_pdf">Export PDF</string>
+    <string name="action_share_csv">Share CSV</string>
+    <string name="view_mode_cards">Daily Cards</string>
+    <string name="view_mode_table">Excel Sheet</string>
+    <string name="filter_logged_only">Logged Days</string>
+    <string name="filter_all_days">All Days</string>
+    <string name="expense_dialog_add_title">Add Daily Expense</string>
+    <string name="expense_dialog_edit_title">Edit Daily Expense</string>
+    <string name="label_select_date">Select Date</string>
+    <string name="label_auto">Auto (₹)</string>
+    <string name="label_train">Train (₹)</string>
+    <string name="label_metro">Metro (₹)</string>
+    <string name="label_tiffin">Tiffin (₹)</string>
+    <string name="label_bus">Bus (₹)</string>
+    <string name="label_launch">Launch / Lunch (₹)</string>
+    <string name="label_launch_bank_chip">Bank (₹0 Cash)</string>
+    <string name="label_extra">Extra (₹)</string>
+    <string name="label_note">Duty / Remark Note (Optional)</string>
+    <string name="label_auto_total">Auto-Calculated Day Total</string>
+    <string name="empty_month_title">No Expenses Recorded Yet</string>
+    <string name="empty_month_body">Tap Add Expense to open the form and record Auto, Train, Metro, Tiffin, Bus, Launch, or Extra costs.</string>
+    <string name="confirm_delete_entry_title">Delete Expense Entry?</string>
+    <string name="confirm_delete_entry_body">Remove all expense entries for %1$s?</string>
+
+    <!-- Footer & Support -->
+    <string name="footer_created_by">Created by Soumajit Maity</string>
+    <string name="footer_mobile_display">Mobile: 7585081578</string>
+    <string name="footer_whatsapp">WhatsApp</string>
+    <string name="footer_facebook">Facebook</string>
+    <string name="footer_instagram">Instagram</string>
+    <string name="footer_help_me_title">Help Me</string>
+    <string name="footer_help_me_message">Give me just ₹5 to ₹10 for my contribution</string>
+    <string name="footer_upi_id_label">UPI ID</string>
+    <string name="footer_upi_id_value">dvideo121@okhdfcbank</string>
+    <string name="footer_upi_number_label">UPI Number</string>
+    <string name="footer_upi_number_value">7585081578</string>
+    <string name="footer_pay_5">Pay ₹5</string>
+    <string name="footer_pay_10">Pay ₹10</string>
+    <string name="footer_copy">Copy</string>
+    <string name="cd_edit_profile">Edit profile name and mobile number</string>
+    <string name="cd_back">Navigate back</string>
+    <string name="cd_export_pdf">Export monthly list as PDF and share</string>
+    <string name="cd_share_csv">Share monthly Excel CSV file</string>
+    <string name="cd_delete_entry">Delete expense entry</string>
+    <string name="cd_edit_entry">Edit expense entry</string>
+    <string name="cd_delete_month">Delete monthly sheet</string>
+</resources>
