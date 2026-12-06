@@ -35,12 +35,10 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Install Android 36 SDK & accept licenses
+      - name: Accept Android SDK licenses
         shell: bash
         run: |
           yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager "platform-tools" "platforms;android-36.1" "build-tools;36.1.0" || \
-            sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
       - name: Cache Gradle packages and distribution
         uses: actions/cache@v4
@@ -64,7 +62,7 @@ jobs:
           echo "$HOME/gradle-9.3.1/bin" >> "$GITHUB_PATH"
           "$HOME/gradle-9.3.1/bin/gradle" --version
 
-      - name: Restore optional google-services.json from secret
+      - name: Verify or restore google-services.json
         shell: bash
         env:
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
@@ -72,8 +70,11 @@ jobs:
           if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
             echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
             echo "Restored app/google-services.json from repository secret."
-          else
+          elif [ -f "app/google-services.json" ]; then
             echo "Using repository app/google-services.json."
+          else
+            echo "::error::app/google-services.json is missing from the repository. Add it or set the GOOGLE_SERVICES_JSON_BASE64 GitHub secret."
+            exit 1
           fi
 
       - name: Configure release signing keystore
