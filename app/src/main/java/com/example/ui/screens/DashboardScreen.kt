@@ -24,18 +24,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.CreateNewFolder
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Person
+import com.example.ui.components.AppIcons
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -148,7 +146,7 @@ fun DashboardScreen(
                         modifier = Modifier.testTag("dashboard_sign_out_button")
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Logout,
+                            imageVector = Icons.AutoMirrored.Filled.ExitToApp,
                             contentDescription = stringResource(R.string.sign_out),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -217,7 +215,7 @@ fun DashboardScreen(
                                     color = MaterialTheme.colorScheme.primaryContainer
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.CreateNewFolder,
+                                        imageVector = AppIcons.FolderAdd,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                         modifier = Modifier
@@ -301,7 +299,7 @@ fun DashboardScreen(
                                             modifier = Modifier.testTag("year_decrement_button")
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Filled.ChevronLeft,
+                                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                                                 contentDescription = "Previous year"
                                             )
                                         }
@@ -319,7 +317,7 @@ fun DashboardScreen(
                                             modifier = Modifier.testTag("year_increment_button")
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Filled.ChevronRight,
+                                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                                 contentDescription = "Next year"
                                             )
                                         }
@@ -339,7 +337,7 @@ fun DashboardScreen(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Description,
+                                        imageVector = AppIcons.Document,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(18.dp)
@@ -594,7 +592,7 @@ private fun CurrentMonthHeroCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.CalendarMonth,
+                            imageVector = Icons.Filled.DateRange,
                             contentDescription = null,
                             tint = WarmGoldAccent,
                             modifier = Modifier.size(14.dp)
@@ -750,7 +748,7 @@ private fun MonthFileCard(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Filled.FolderOpen,
+                    imageVector = AppIcons.Folder,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.size(22.dp)
@@ -806,7 +804,7 @@ private fun MonthFileCard(
                 modifier = Modifier.testTag("delete_month_${month.id}")
             ) {
                 Icon(
-                    imageVector = Icons.Filled.DeleteOutline,
+                    imageVector = Icons.Filled.Delete,
                     contentDescription = stringResource(R.string.cd_delete_month),
                     tint = MaterialTheme.colorScheme.error
                 )
@@ -831,7 +829,7 @@ private fun EmptyMonthsPlaceholder() {
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Icon(
-                imageVector = Icons.Filled.FolderOpen,
+                imageVector = AppIcons.Folder,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
                 modifier = Modifier.size(40.dp)

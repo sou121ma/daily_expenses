@@ -17,13 +17,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountBalance
-import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -193,7 +192,7 @@ fun ExpenseEntryDialog(
                                 enabled = selectedDay > 1,
                                 modifier = Modifier.testTag("dialog_prev_day_button")
                             ) {
-                                Icon(Icons.Filled.ChevronLeft, contentDescription = "Previous day")
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous day")
                             }
 
                             Box(modifier = Modifier.weight(1f)) {
@@ -204,7 +203,7 @@ fun ExpenseEntryDialog(
                                         .testTag("dialog_date_selector")
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.CalendarToday,
+                                        imageVector = Icons.Filled.DateRange,
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp)
                                     )
@@ -244,7 +243,7 @@ fun ExpenseEntryDialog(
                                 enabled = selectedDay < totalDays,
                                 modifier = Modifier.testTag("dialog_next_day_button")
                             ) {
-                                Icon(Icons.Filled.ChevronRight, contentDescription = "Next day")
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next day")
                             }
                         }
                     }
@@ -342,7 +341,7 @@ fun ExpenseEntryDialog(
                             },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Filled.AccountBalance,
+                                    imageVector = AppIcons.Bank,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp)
                                 )
@@ -415,7 +414,7 @@ fun ExpenseEntryDialog(
                                 .testTag("dialog_delete_entry_button")
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.DeleteOutline,
+                                imageVector = Icons.Filled.Delete,
                                 contentDescription = stringResource(R.string.cd_delete_entry),
                                 modifier = Modifier.size(18.dp)
                             )

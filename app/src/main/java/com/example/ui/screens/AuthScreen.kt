@@ -20,11 +20,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.AutoGraph
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Login
-import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import com.example.ui.components.AppIcons
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -106,7 +103,7 @@ fun AuthScreen(
                         color = Color.White.copy(alpha = 0.14f)
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.AccountBalanceWallet,
+                            imageVector = AppIcons.Wallet,
                             contentDescription = null,
                             tint = WarmGoldAccent,
                             modifier = Modifier
@@ -139,17 +136,17 @@ fun AuthScreen(
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     FeatureRow(
-                        icon = Icons.Filled.Description,
+                        icon = AppIcons.Document,
                         title = "Auto Monthly Expense Sheets",
                         subtitle = "Creates a local CSV file & cloud backup for every month you add."
                     )
                     FeatureRow(
-                        icon = Icons.Filled.AutoGraph,
+                        icon = AppIcons.Chart,
                         title = "Excel-Style Auto Calculation",
                         subtitle = "Track Auto, Train, Metro, Tiffin, Bus, Launch (or Bank), and Extra with instant totals."
                     )
                     FeatureRow(
-                        icon = Icons.Filled.PictureAsPdf,
+                        icon = AppIcons.Pdf,
                         title = "One-Tap PDF Export & Share",
                         subtitle = "Export your complete monthly working & expense list as a clean PDF."
                     )
@@ -230,7 +227,7 @@ fun AuthScreen(
                             )
                         } else {
                             Icon(
-                                imageVector = Icons.Filled.Login,
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                                 contentDescription = null,
                                 modifier = Modifier.size(20.dp)
                             )

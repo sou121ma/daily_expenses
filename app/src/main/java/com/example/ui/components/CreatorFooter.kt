@@ -25,13 +25,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.Chat
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Phone
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -166,7 +161,7 @@ fun CreatorFooter(
                         )
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.AccountBalanceWallet,
+                            imageVector = AppIcons.Wallet,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp)
                         )
@@ -183,7 +178,7 @@ fun CreatorFooter(
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary)
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.AccountBalanceWallet,
+                            imageVector = AppIcons.Wallet,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.secondary,
                             modifier = Modifier.size(18.dp)
@@ -247,21 +242,21 @@ fun CreatorFooter(
                 ) {
                     SocialLinkButton(
                         label = stringResource(R.string.footer_whatsapp),
-                        icon = Icons.Filled.Chat,
+                        icon = AppIcons.Chat,
                         accentColor = WhatsAppGreen,
                         testTag = "footer_whatsapp_button",
                         onClick = { openExternalUrl(context, CREATOR_WHATSAPP_URL) }
                     )
                     SocialLinkButton(
                         label = stringResource(R.string.footer_facebook),
-                        icon = Icons.Filled.Public,
+                        icon = AppIcons.Globe,
                         accentColor = FacebookBlue,
                         testTag = "footer_facebook_button",
                         onClick = { openExternalUrl(context, CREATOR_FACEBOOK_URL) }
                     )
                     SocialLinkButton(
                         label = stringResource(R.string.footer_instagram),
-                        icon = Icons.Filled.CameraAlt,
+                        icon = AppIcons.Camera,
                         accentColor = InstagramRose,
                         testTag = "footer_instagram_button",
                         onClick = { openExternalUrl(context, CREATOR_INSTAGRAM_URL) }
@@ -311,7 +306,7 @@ private fun UpiCredentialRow(
                 modifier = Modifier.testTag(testTag)
             ) {
                 Icon(
-                    imageVector = Icons.Filled.ContentCopy,
+                    imageVector = AppIcons.Copy,
                     contentDescription = "${stringResource(R.string.footer_copy)} $label",
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(19.dp)

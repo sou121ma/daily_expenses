@@ -29,15 +29,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.TableChart
-import androidx.compose.material.icons.filled.ViewAgenda
+import com.example.ui.components.AppIcons
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -180,7 +177,7 @@ fun MonthSheetScreen(
                             .testTag("sheet_export_pdf_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.PictureAsPdf,
+                            imageVector = AppIcons.Pdf,
                             contentDescription = stringResource(R.string.cd_export_pdf),
                             modifier = Modifier.size(17.dp)
                         )
@@ -249,7 +246,7 @@ fun MonthSheetScreen(
                             label = { Text(stringResource(R.string.view_mode_cards)) },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Filled.ViewAgenda,
+                                    imageVector = Icons.AutoMirrored.Filled.List,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp)
                                 )
@@ -264,7 +261,7 @@ fun MonthSheetScreen(
                             label = { Text(stringResource(R.string.view_mode_table)) },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Filled.TableChart,
+                                    imageVector = AppIcons.Table,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp)
                                 )
@@ -519,7 +516,7 @@ private fun MonthTotalsSummaryCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Description,
+                            imageVector = AppIcons.Document,
                             contentDescription = null,
                             tint = Color.White.copy(alpha = 0.85f),
                             modifier = Modifier.size(14.dp)
@@ -680,7 +677,7 @@ private fun DayExpenseCard(
                         modifier = Modifier.testTag("delete_entry_$day")
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.DeleteOutline,
+                            imageVector = Icons.Filled.Delete,
                             contentDescription = stringResource(R.string.cd_delete_entry),
                             tint = MaterialTheme.colorScheme.error,
                             modifier = Modifier.size(20.dp)
@@ -889,7 +886,7 @@ private fun EmptyEntriesCard(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Icon(
-                imageVector = Icons.Filled.ReceiptLong,
+                imageVector = AppIcons.Receipt,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
                 modifier = Modifier.size(42.dp)

@@ -32,19 +32,37 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Accept Android SDK licenses
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android 36 SDK & accept licenses
         shell: bash
         run: |
-          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
-          if [ -x "$SDKMANAGER" ]; then
-            yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-          fi
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager "platform-tools" "platforms;android-36.1" "build-tools;36.1.0" || \
+            sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
-      - name: Set up Gradle 9.3.1
-        uses: gradle/actions/setup-gradle@v4
+      - name: Cache Gradle packages and distribution
+        uses: actions/cache@v4
         with:
-          gradle-version: "9.3.1"
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/gradle-9.3.1
+          key: gradle-9.3.1-${{ hashFiles('**/*.gradle*', '**/libs.versions.toml') }}
+          restore-keys: |
+            gradle-9.3.1-
+
+      - name: Install Gradle 9.3.1 on PATH
+        shell: bash
+        run: |
+          if [ ! -x "$HOME/gradle-9.3.1/bin/gradle" ]; then
+            curl -fsSL https://services.gradle.org/distributions/gradle-9.3.1-bin.zip -o /tmp/gradle-9.3.1-bin.zip
+            unzip -q /tmp/gradle-9.3.1-bin.zip -d "$HOME"
+            rm -f /tmp/gradle-9.3.1-bin.zip
+          fi
+          echo "$HOME/gradle-9.3.1/bin" >> "$GITHUB_PATH"
+          "$HOME/gradle-9.3.1/bin/gradle" --version
 
       - name: Restore optional google-services.json from secret
         shell: bash
@@ -74,7 +92,7 @@ jobs:
             echo "KEY_PASSWORD=${SECRET_KEY_PASSWORD}" >> "$GITHUB_ENV"
             echo "signing_mode=production" >> "$GITHUB_OUTPUT"
           else
-            echo "::notice::KEYSTORE_BASE64/STORE_PASSWORD/KEY_PASSWORD secrets not set; generating a CI signing keystore for this release APK. For persistent Google Sign-In & Play Store updates, add your upload keystore secrets and register its SHA-1 in Firebase Console."
+            echo "::notice::KEYSTORE_BASE64/STORE_PASSWORD/KEY_PASSWORD secrets not set; generating a CI signing keystore for this release APK."
             CI_PASS="yourexpenses-ci-keystore"
             keytool -genkeypair -v \
               -keystore "$KEYSTORE_FILE" \
@@ -91,8 +109,8 @@ jobs:
             echo "signing_mode=ephemeral" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Build Release APK
-        run: gradle :app:assembleRelease --no-daemon
+      - name: Build Lightweight Release APK
+        run: gradle :app:assembleRelease --no-daemon --stacktrace
 
       - name: Prepare Release Metadata & APK Artifact
         id: release_meta
@@ -111,8 +129,11 @@ jobs:
           APK_SOURCE="app/build/outputs/apk/release/app-release.apk"
           APK_DEST="release-artifacts/Your-Expenses-${TAG}.apk"
           cp "$APK_SOURCE" "$APK_DEST"
+          APK_SIZE=$(du -h "$APK_DEST" | cut -f1)
+          echo "Built APK size: $APK_SIZE"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "apk_path=${APK_DEST}" >> "$GITHUB_OUTPUT"
+          echo "apk_size=${APK_SIZE}" >> "$GITHUB_OUTPUT"
 
       - name: Upload APK Workflow Artifact
         uses: actions/upload-artifact@v4
@@ -132,9 +153,9 @@ jobs:
           body: |
             ## Your Expenses (${{ steps.release_meta.outputs.tag }})
 
-            Automated Android release build for **Your Expenses** (Created by Soumajit Maity).
+            Lightweight Android release build for **Your Expenses** (Created by Soumajit Maity).
 
-            - **Download**: Install `Your-Expenses-${{ steps.release_meta.outputs.tag }}.apk` from the Assets section below.
+            - **Download**: Install `Your-Expenses-${{ steps.release_meta.outputs.tag }}.apk` (${{ steps.release_meta.outputs.apk_size }}) from the Assets section below.
             - **Signing Mode**: `${{ steps.signing.outputs.signing_mode }}`
           files: |
             ${{ steps.release_meta.outputs.apk_path }}
