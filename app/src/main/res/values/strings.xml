@@ -22,7 +22,6 @@
 
     <!-- Dashboard -->
     <string name="dashboard_current_month_label">CURRENT MONTH</string>
-    <string name="dashboard_days_in_month_format">%1$d Days in %2$s</string>
     <string name="dashboard_expense_overview_title">Dashboard – Expense Overview</string>
     <string name="overview_previous_month">Previous Month Expenses</string>
     <string name="overview_current_month">Current Month Expenses</string>
@@ -64,8 +63,6 @@
     <string name="action_add_expense">Add Expense</string>
     <string name="action_export_pdf">Export PDF</string>
     <string name="action_share_csv">Share CSV</string>
-    <string name="view_mode_cards">Daily Cards</string>
-    <string name="view_mode_table">Excel Sheet</string>
     <string name="day_empty_hint">No expenses recorded — tap to add</string>
     <string name="expense_dialog_add_title">Add Daily Expense</string>
     <string name="expense_dialog_edit_title">Edit Daily Expense</string>
@@ -93,6 +90,19 @@
     <string name="confirm_delete_entry_title">Delete Expense Entry?</string>
     <string name="confirm_delete_entry_body">Remove all expense entries for %1$s?</string>
 
+    <!-- Exported PDF Files -->
+    <string name="exported_pdfs_title">Exported PDF Files</string>
+    <string name="exported_pdfs_subtitle">Saved permanently in Your Expenses/Exported PDFs</string>
+    <string name="exported_pdfs_empty_title">No Exported PDFs Yet</string>
+    <string name="exported_pdfs_empty_body">Use the Export PDF button inside any monthly sheet to generate and save expense reports here.</string>
+    <string name="action_view_pdf">View PDF</string>
+    <string name="action_share_pdf">Share</string>
+    <string name="action_save_pdf_copy">Save Copy</string>
+    <string name="confirm_delete_pdf_title">Delete PDF File?</string>
+    <string name="confirm_delete_pdf_message">Are you sure you want to delete this PDF file?</string>
+    <string name="pdf_viewer_loading">Rendering PDF pages…</string>
+    <string name="pdf_viewer_error">Unable to open this PDF file. It may be missing or corrupted.</string>
+
     <!-- Footer & Support -->
     <string name="footer_created_by">Created by Soumajit Maity</string>
     <string name="footer_mobile_display">Mobile: 7585081578</string>
@@ -110,11 +120,19 @@
     <string name="footer_copy">Copy</string>
     <string name="cd_edit_profile">Edit profile name and mobile number</string>
     <string name="cd_back">Navigate back</string>
-    <string name="cd_export_pdf">Export monthly list as PDF and share</string>
+    <string name="cd_export_pdf">Export monthly expense report as PDF</string>
+    <string name="cd_open_exported_pdfs">Open exported PDF files</string>
     <string name="cd_share_csv">Share monthly Excel CSV file</string>
     <string name="cd_delete_entry">Delete expense entry</string>
     <string name="cd_edit_entry">Edit expense entry</string>
     <string name="cd_delete_month">Delete monthly sheet</string>
     <string name="cd_edit_custom_cost">Edit custom cost</string>
     <string name="cd_delete_custom_cost">Delete custom cost</string>
+    <string name="cd_view_pdf">View PDF preview</string>
+    <string name="cd_share_pdf">Share PDF file</string>
+    <string name="cd_save_pdf_copy">Save a copy of PDF file</string>
+    <string name="cd_delete_pdf">Delete PDF file</string>
+    <string name="cd_zoom_in">Zoom in</string>
+    <string name="cd_zoom_out">Zoom out</string>
+    <string name="cd_zoom_reset">Reset zoom</string>
 </resources>

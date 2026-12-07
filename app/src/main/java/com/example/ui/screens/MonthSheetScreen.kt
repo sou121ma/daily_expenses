@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,11 +24,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -42,8 +39,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -68,9 +63,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.DateAndCurrencyUtils
@@ -88,19 +81,19 @@ import com.example.ui.theme.DeepForestHeroStart
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.WarmGoldAccent
 
-private enum class SheetViewMode { CARDS, TABLE }
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MonthSheetScreen(
     month: ExpenseMonth,
     entriesState: UiState<List<ExpenseEntryWithCustomCosts>>,
     isSaving: Boolean,
+    isExportingPdf: Boolean,
     snackbarHostState: SnackbarHostState,
     onBack: () -> Unit,
     onSaveEntry: (ExpenseEntryInput, ExpenseEntry?, () -> Unit) -> Unit,
     onDeleteEntry: (Int) -> Unit,
     onExportPdf: (List<ExpenseEntryWithCustomCosts>) -> Unit,
+    onOpenExportedPdfs: () -> Unit,
     onShareCsv: (List<ExpenseEntryWithCustomCosts>) -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -115,7 +108,6 @@ fun MonthSheetScreen(
     val totals = remember(entries) { MonthTotals.fromEntries(entries) }
     val allCalendarDays = remember(totalDays) { (1..totalDays).toList() }
 
-    var viewMode by remember { mutableStateOf(SheetViewMode.CARDS) }
     var dialogOpenDay by remember { mutableStateOf<Int?>(null) }
     var dayPendingDelete by remember { mutableStateOf<Int?>(null) }
 
@@ -147,7 +139,9 @@ fun MonthSheetScreen(
                         Text(
                             text = "${month.monthName} $yearInt",
                             style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "$totalDays Days • ${totals.loggedDaysCount} Logged",
@@ -157,6 +151,16 @@ fun MonthSheetScreen(
                     }
                 },
                 actions = {
+                    IconButton(
+                        onClick = onOpenExportedPdfs,
+                        modifier = Modifier.testTag("sheet_saved_pdfs_button")
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Folder,
+                            contentDescription = stringResource(R.string.cd_open_exported_pdfs),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     IconButton(
                         onClick = { onShareCsv(entries) },
                         modifier = Modifier.testTag("sheet_share_csv_button")
@@ -169,6 +173,7 @@ fun MonthSheetScreen(
                     }
                     Button(
                         onClick = { onExportPdf(entries) },
+                        enabled = !isExportingPdf,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
@@ -176,16 +181,24 @@ fun MonthSheetScreen(
                             .heightIn(min = 40.dp)
                             .testTag("sheet_export_pdf_button")
                     ) {
-                        Icon(
-                            imageVector = AppIcons.Pdf,
-                            contentDescription = stringResource(R.string.cd_export_pdf),
-                            modifier = Modifier.size(17.dp)
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(
-                            text = stringResource(R.string.action_export_pdf),
-                            style = MaterialTheme.typography.labelMedium
-                        )
+                        if (isExportingPdf) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(
+                                imageVector = AppIcons.Pdf,
+                                contentDescription = stringResource(R.string.cd_export_pdf),
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = stringResource(R.string.action_export_pdf),
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -233,53 +246,7 @@ fun MonthSheetScreen(
                     )
                 }
 
-                // 2. View Mode Selector (Daily Cards vs Excel Sheet — NO Logged/All Days toggle)
-                item(key = "view_controls") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        FilterChip(
-                            selected = viewMode == SheetViewMode.CARDS,
-                            onClick = { viewMode = SheetViewMode.CARDS },
-                            label = { Text(stringResource(R.string.view_mode_cards)) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.List,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            },
-                            modifier = Modifier
-                                .heightIn(min = 44.dp)
-                                .testTag("view_mode_cards_chip")
-                        )
-                        FilterChip(
-                            selected = viewMode == SheetViewMode.TABLE,
-                            onClick = { viewMode = SheetViewMode.TABLE },
-                            label = { Text(stringResource(R.string.view_mode_table)) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = AppIcons.Table,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            },
-                            modifier = Modifier
-                                .heightIn(min = 44.dp)
-                                .testTag("view_mode_table_chip")
-                        )
-                        Spacer(modifier = Modifier.weight(1f))
-                        Text(
-                            text = "All $totalDays Days",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                // 3. Content Area (Always displays ALL calendar dates 1..totalDays in chronological order)
+                // 2. Daily Cards Content Area (Always displays ALL calendar dates 1..totalDays)
                 when (entriesState) {
                     is UiState.Loading -> {
                         item(key = "loading") {
@@ -311,34 +278,23 @@ fun MonthSheetScreen(
                     }
 
                     is UiState.Success -> {
-                        if (viewMode == SheetViewMode.TABLE) {
-                            item(key = "excel_table") {
-                                ExcelTableView(
-                                    month = month,
-                                    entriesByDay = entriesByDay,
-                                    totals = totals,
-                                    onDayRowClick = { day -> dialogOpenDay = day }
-                                )
-                            }
-                        } else {
-                            items(
-                                items = allCalendarDays,
-                                key = { day -> "day_card_$day" }
-                            ) { day ->
-                                DayExpenseCard(
-                                    year = yearInt,
-                                    month = monthInt,
-                                    day = day,
-                                    item = entriesByDay[day],
-                                    onEdit = { dialogOpenDay = day },
-                                    onDelete = { dayPendingDelete = day }
-                                )
-                            }
+                        items(
+                            items = allCalendarDays,
+                            key = { day -> "day_card_$day" }
+                        ) { day ->
+                            DayExpenseCard(
+                                year = yearInt,
+                                month = monthInt,
+                                day = day,
+                                item = entriesByDay[day],
+                                onEdit = { dialogOpenDay = day },
+                                onDelete = { dayPendingDelete = day }
+                            )
                         }
                     }
                 }
 
-                // 4. Creator Footer & Help Me Section
+                // 3. Creator Footer & Help Me Section
                 item(key = "sheet_footer") {
                     CreatorFooter()
                 }
@@ -791,140 +747,4 @@ private fun DayExpenseCard(
             }
         }
     }
-}
-
-@Composable
-private fun ExcelTableView(
-    month: ExpenseMonth,
-    entriesByDay: Map<Int, ExpenseEntryWithCustomCosts>,
-    totals: MonthTotals,
-    onDayRowClick: (Int) -> Unit
-) {
-    val yearInt = month.year.toInt()
-    val monthInt = month.month.toInt()
-    val totalDays = month.daysInMonth.toInt()
-    val hScroll = rememberScrollState()
-
-    val dateColW = 136.dp
-    val numColW = 60.dp
-    val customColW = 68.dp
-    val totalColW = 86.dp
-
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("excel_table_view"),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Column(modifier = Modifier.horizontalScroll(hScroll)) {
-            // Table Header Row
-            Row(
-                modifier = Modifier
-                    .background(MaterialTheme.colorScheme.primary)
-                    .padding(vertical = 10.dp, horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TableCell("Date", dateColW, Color.White, FontWeight.Bold, TextAlign.Start)
-                TableCell("Auto", numColW, Color.White, FontWeight.Bold, TextAlign.End)
-                TableCell("Train", numColW, Color.White, FontWeight.Bold, TextAlign.End)
-                TableCell("Metro", numColW, Color.White, FontWeight.Bold, TextAlign.End)
-                TableCell("Tiffin", numColW, Color.White, FontWeight.Bold, TextAlign.End)
-                TableCell("Bus", numColW, Color.White, FontWeight.Bold, TextAlign.End)
-                TableCell("Launch", numColW, Color.White, FontWeight.Bold, TextAlign.End)
-                TableCell("Extra", numColW, Color.White, FontWeight.Bold, TextAlign.End)
-                TableCell("Custom", customColW, Color.White, FontWeight.Bold, TextAlign.End)
-                TableCell("Total", totalColW, WarmGoldAccent, FontWeight.Bold, TextAlign.End)
-            }
-
-            // Day Rows 1..daysInMonth
-            for (day in 1..totalDays) {
-                val item = entriesByDay[day]
-                val entry = item?.entry
-                val rowBg = if (day % 2 == 0) {
-                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-                } else {
-                    MaterialTheme.colorScheme.surface
-                }
-                val shortDate = DateAndCurrencyUtils.formatShortDate(yearInt, monthInt, day)
-                val rowTotal = item?.computedTotal() ?: 0.0
-                val launchDisplay = when {
-                    entry == null -> ""
-                    entry.launchTag.isNotBlank() && entry.launchAmount <= 0.0 -> entry.launchTag
-                    else -> DateAndCurrencyUtils.formatAmountRaw(entry.launchAmount)
-                }
-
-                Row(
-                    modifier = Modifier
-                        .background(rowBg)
-                        .clickable { onDayRowClick(day) }
-                        .padding(vertical = 10.dp, horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TableCell(shortDate, dateColW, MaterialTheme.colorScheme.onSurface, FontWeight.Medium, TextAlign.Start)
-                    TableCell(entry?.let { DateAndCurrencyUtils.formatAmountRaw(it.autoAmount) } ?: "", numColW, MaterialTheme.colorScheme.onSurface, FontWeight.Normal, TextAlign.End)
-                    TableCell(entry?.let { DateAndCurrencyUtils.formatAmountRaw(it.trainAmount) } ?: "", numColW, MaterialTheme.colorScheme.onSurface, FontWeight.Normal, TextAlign.End)
-                    TableCell(entry?.let { DateAndCurrencyUtils.formatAmountRaw(it.metroAmount) } ?: "", numColW, MaterialTheme.colorScheme.onSurface, FontWeight.Normal, TextAlign.End)
-                    TableCell(entry?.let { DateAndCurrencyUtils.formatAmountRaw(it.tiffinAmount) } ?: "", numColW, MaterialTheme.colorScheme.onSurface, FontWeight.Normal, TextAlign.End)
-                    TableCell(entry?.let { DateAndCurrencyUtils.formatAmountRaw(it.busAmount) } ?: "", numColW, MaterialTheme.colorScheme.onSurface, FontWeight.Normal, TextAlign.End)
-                    TableCell(launchDisplay, numColW, MaterialTheme.colorScheme.onSurface, FontWeight.Normal, TextAlign.End)
-                    TableCell(entry?.let { DateAndCurrencyUtils.formatAmountRaw(it.extraAmount) } ?: "", numColW, MaterialTheme.colorScheme.onSurface, FontWeight.Normal, TextAlign.End)
-                    TableCell(item?.let { DateAndCurrencyUtils.formatAmountRaw(it.customCostsTotal) } ?: "", customColW, MaterialTheme.colorScheme.onSurface, FontWeight.Normal, TextAlign.End)
-                    TableCell(
-                        text = if (rowTotal <= 0.005) "₹ -" else DateAndCurrencyUtils.formatInr(rowTotal),
-                        width = totalColW,
-                        color = if (rowTotal > 0.0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        weight = FontWeight.SemiBold,
-                        align = TextAlign.End
-                    )
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-            }
-
-            // Bold TOTAL Footer Row
-            Row(
-                modifier = Modifier
-                    .background(MaterialTheme.colorScheme.primaryContainer)
-                    .padding(vertical = 12.dp, horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val fg = MaterialTheme.colorScheme.onPrimaryContainer
-                TableCell("TOTAL", dateColW, fg, FontWeight.Bold, TextAlign.Start)
-                TableCell(DateAndCurrencyUtils.formatAmountRaw(totals.autoTotal).ifEmpty { "0" }, numColW, fg, FontWeight.Bold, TextAlign.End)
-                TableCell(DateAndCurrencyUtils.formatAmountRaw(totals.trainTotal).ifEmpty { "0" }, numColW, fg, FontWeight.Bold, TextAlign.End)
-                TableCell(DateAndCurrencyUtils.formatAmountRaw(totals.metroTotal).ifEmpty { "0" }, numColW, fg, FontWeight.Bold, TextAlign.End)
-                TableCell(DateAndCurrencyUtils.formatAmountRaw(totals.tiffinTotal).ifEmpty { "0" }, numColW, fg, FontWeight.Bold, TextAlign.End)
-                TableCell(DateAndCurrencyUtils.formatAmountRaw(totals.busTotal).ifEmpty { "0" }, numColW, fg, FontWeight.Bold, TextAlign.End)
-                TableCell(DateAndCurrencyUtils.formatAmountRaw(totals.launchTotal).ifEmpty { "0" }, numColW, fg, FontWeight.Bold, TextAlign.End)
-                TableCell(DateAndCurrencyUtils.formatAmountRaw(totals.extraTotal).ifEmpty { "0" }, numColW, fg, FontWeight.Bold, TextAlign.End)
-                TableCell(DateAndCurrencyUtils.formatAmountRaw(totals.customTotal).ifEmpty { "0" }, customColW, fg, FontWeight.Bold, TextAlign.End)
-                TableCell(DateAndCurrencyUtils.formatInr(totals.grandTotal), totalColW, fg, FontWeight.Bold, TextAlign.End)
-            }
-        }
-    }
-}
-
-@Composable
-private fun TableCell(
-    text: String,
-    width: Dp,
-    color: Color,
-    weight: FontWeight,
-    align: TextAlign
-) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodySmall.copy(
-            fontFamily = JetBrainsMonoFamily,
-            fontWeight = weight
-        ),
-        color = color,
-        textAlign = align,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier
-            .width(width)
-            .padding(horizontal = 4.dp)
-    )
 }

@@ -12,6 +12,8 @@ import com.example.data.ExpenseEntryInput
 import com.example.data.ExpenseEntryWithCustomCosts
 import com.example.data.ExpenseMonth
 import com.example.data.ExpenseRepository
+import com.example.data.ExportedPdfItem
+import com.example.data.ExportedPdfManager
 import com.example.data.MonthlyFileExporter
 import com.example.data.StorageCacheManager
 import com.example.data.StorageInfo
@@ -48,6 +50,21 @@ class ExpensesViewModel(
 
     private val _isSaving = MutableStateFlow(false)
     val isSaving: StateFlow<Boolean> = _isSaving.asStateFlow()
+
+    private val _isExportingPdf = MutableStateFlow(false)
+    val isExportingPdf: StateFlow<Boolean> = _isExportingPdf.asStateFlow()
+
+    private val _exportedPdfs = MutableStateFlow<List<ExportedPdfItem>>(emptyList())
+    val exportedPdfs: StateFlow<List<ExportedPdfItem>> = _exportedPdfs.asStateFlow()
+
+    private val _showExportedPdfsScreen = MutableStateFlow(false)
+    val showExportedPdfsScreen: StateFlow<Boolean> = _showExportedPdfsScreen.asStateFlow()
+
+    private val _highlightedPdfPath = MutableStateFlow<String?>(null)
+    val highlightedPdfPath: StateFlow<String?> = _highlightedPdfPath.asStateFlow()
+
+    private val _viewingPdf = MutableStateFlow<ExportedPdfItem?>(null)
+    val viewingPdf: StateFlow<ExportedPdfItem?> = _viewingPdf.asStateFlow()
 
     private val _isBackupBusy = MutableStateFlow(false)
     val isBackupBusy: StateFlow<Boolean> = _isBackupBusy.asStateFlow()
@@ -134,6 +151,7 @@ class ExpensesViewModel(
 
     init {
         refreshStorageInfo()
+        refreshExportedPdfs()
     }
 
     fun openMonth(monthId: String) {
@@ -246,27 +264,111 @@ class ExpensesViewModel(
         }
     }
 
-    fun exportAndSharePdf(
-        context: Context,
+    fun refreshExportedPdfs() {
+        viewModelScope.launch {
+            val list = withContext(Dispatchers.IO) {
+                ExportedPdfManager.listExportedPdfs(appContext)
+            }
+            _exportedPdfs.value = list
+        }
+    }
+
+    fun openExportedPdfsScreen() {
+        _highlightedPdfPath.value = null
+        refreshExportedPdfs()
+        _showExportedPdfsScreen.value = true
+    }
+
+    fun closeExportedPdfsScreen() {
+        _showExportedPdfsScreen.value = false
+        _highlightedPdfPath.value = null
+    }
+
+    fun openPdfViewer(item: ExportedPdfItem) {
+        if (!item.file.exists() || !item.file.canRead()) {
+            _userMessages.tryEmit("PDF file is missing or inaccessible.")
+            refreshExportedPdfs()
+            return
+        }
+        _viewingPdf.value = item
+    }
+
+    fun closePdfViewer() {
+        _viewingPdf.value = null
+        refreshExportedPdfs()
+    }
+
+    fun exportMonthlyPdf(
         month: ExpenseMonth,
         entries: List<ExpenseEntryWithCustomCosts>
     ) {
+        if (_isExportingPdf.value) return
         val profile = (profileState.value as? UiState.Success)?.data
         viewModelScope.launch {
+            _isExportingPdf.value = true
             try {
                 val pdfFile = withContext(Dispatchers.IO) {
                     MonthlyFileExporter.generateMonthlyPdf(appContext, profile, month, entries)
                 }
-                refreshStorageInfo()
-                MonthlyFileExporter.shareFile(
-                    context = context,
-                    file = pdfFile,
-                    mimeType = "application/pdf",
-                    chooserTitle = "Share ${month.monthName} ${month.year} PDF"
-                )
+                val updatedList = withContext(Dispatchers.IO) {
+                    ExportedPdfManager.listExportedPdfs(appContext)
+                }
+                _exportedPdfs.value = updatedList
+                _highlightedPdfPath.value = pdfFile.absolutePath
+                _showExportedPdfsScreen.value = true
+                _userMessages.tryEmit("Exported ${pdfFile.name}")
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to export PDF", e)
                 _userMessages.tryEmit("PDF export failed: ${e.localizedMessage ?: "Unknown error"}")
+            } finally {
+                _isExportingPdf.value = false
+            }
+        }
+    }
+
+    fun shareExportedPdf(context: Context, item: ExportedPdfItem) {
+        val result = ExportedPdfManager.sharePdf(context, item)
+        result.onFailure { err ->
+            Log.w(TAG, "Failed to share PDF", err)
+            _userMessages.tryEmit(err.message ?: "Unable to share PDF file")
+            refreshExportedPdfs()
+        }
+    }
+
+    fun copyExportedPdfToUri(item: ExportedPdfItem, targetUri: Uri) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                ExportedPdfManager.copyPdfToUri(appContext, item, targetUri)
+            }
+            result.onSuccess {
+                _userMessages.tryEmit("Saved a copy of ${item.fileName}")
+            }.onFailure { err ->
+                Log.w(TAG, "Failed to copy PDF to SAF URI", err)
+                _userMessages.tryEmit("Save failed: ${err.message ?: "Unable to copy PDF"}")
+                refreshExportedPdfs()
+            }
+        }
+    }
+
+    fun deleteExportedPdf(item: ExportedPdfItem) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                ExportedPdfManager.deletePdf(appContext, item)
+            }
+            val updatedList = withContext(Dispatchers.IO) {
+                ExportedPdfManager.listExportedPdfs(appContext)
+            }
+            _exportedPdfs.value = updatedList
+            if (_viewingPdf.value?.filePath == item.filePath) {
+                _viewingPdf.value = null
+            }
+            if (_highlightedPdfPath.value == item.filePath) {
+                _highlightedPdfPath.value = null
+            }
+            result.onSuccess {
+                _userMessages.tryEmit("Deleted ${item.fileName}")
+            }.onFailure { err ->
+                _userMessages.tryEmit(err.message ?: "Could not delete PDF file")
             }
         }
     }

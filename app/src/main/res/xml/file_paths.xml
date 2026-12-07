@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <files-path name="expense_sheets" path="YourExpenses/" />
+    <files-path name="exported_pdfs" path="Your Expenses/Exported PDFs/" />
     <cache-path name="pdf_exports" path="exports/" />
 </paths>

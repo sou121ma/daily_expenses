@@ -396,4 +396,76 @@ class YourExpensesRobolectricTest {
             context.deleteDatabase(dbName)
         }
     }
+
+    @Test
+    fun `exported pdf manager creates unique filenames survives cache clear and deletes only selected pdf`() = runTest {
+        val pdfDir = com.example.data.ExportedPdfManager.getExportedPdfsDirectory(context)
+        pdfDir.listFiles()?.forEach { it.delete() }
+
+        // Create monthly record to verify PDF deletion never touches database records
+        val dec = repository.createMonth(2026, 12, context).getOrThrow()
+        repository.upsertEntry(
+            dec,
+            ExpenseEntryInput(
+                dayOfMonth = 7,
+                autoAmount = 40.0,
+                trainAmount = 20.0,
+                metroAmount = 0.0,
+                tiffinAmount = 0.0,
+                busAmount = 0.0,
+                launchAmount = 0.0,
+                launchTag = "",
+                extraAmount = 0.0,
+                customCosts = listOf(CustomCostDraft(name = "Medicine", amount = 50.0)),
+                note = "Client visit"
+            ),
+            null
+        ).getOrThrow()
+
+        // First export -> December_2026_Expense_Report.pdf
+        val pdf1 = com.example.data.ExportedPdfManager.buildUniquePdfFile(context, "December", 2026)
+        assertEquals("December_2026_Expense_Report.pdf", pdf1.name)
+        pdf1.writeBytes(ByteArray(1536) { 7 })
+
+        // Second export for same month -> December_2026_Expense_Report_02.pdf (does not overwrite first)
+        val pdf2 = com.example.data.ExportedPdfManager.buildUniquePdfFile(context, "December", 2026)
+        assertEquals("December_2026_Expense_Report_02.pdf", pdf2.name)
+        pdf2.writeBytes(ByteArray(2048) { 8 })
+
+        // Third export for same month -> December_2026_Expense_Report_03.pdf
+        val pdf3 = com.example.data.ExportedPdfManager.buildUniquePdfFile(context, "December", 2026)
+        assertEquals("December_2026_Expense_Report_03.pdf", pdf3.name)
+        pdf3.writeBytes(ByteArray(2560) { 9 })
+
+        val listedBeforeCacheClear = com.example.data.ExportedPdfManager.listExportedPdfs(context)
+        assertEquals(3, listedBeforeCacheClear.size)
+        assertTrue(listedBeforeCacheClear.all { it.monthYearLabel == "December 2026" })
+        assertTrue(listedBeforeCacheClear.all { it.exportDateFormatted.isNotBlank() })
+
+        // Clearing temp & cache MUST NOT delete exported PDFs
+        val cacheDummy = File(context.cacheDir, "dummy_cache.bin").apply { writeBytes(ByteArray(512) { 1 }) }
+        StorageCacheManager.clearTempAndCache(context)
+        assertFalse(cacheDummy.exists())
+        assertEquals(3, com.example.data.ExportedPdfManager.listExportedPdfs(context).size)
+        assertTrue(pdf1.exists() && pdf2.exists() && pdf3.exists())
+
+        // Deleting one PDF deletes ONLY that file and never touches expense records
+        val targetItem = listedBeforeCacheClear.first { it.fileName == "December_2026_Expense_Report_02.pdf" }
+        assertTrue(com.example.data.ExportedPdfManager.deletePdf(context, targetItem).isSuccess)
+        assertFalse(pdf2.exists())
+        assertTrue(pdf1.exists() && pdf3.exists())
+        assertEquals(2, com.example.data.ExportedPdfManager.listExportedPdfs(context).size)
+
+        // Attempting to delete already-deleted PDF fails gracefully
+        assertTrue(com.example.data.ExportedPdfManager.deletePdf(context, targetItem).isFailure)
+
+        // Original expense records remain completely untouched
+        val entriesStillPresent = repository.observeEntries(dec.id).first()
+        assertEquals(1, entriesStillPresent.size)
+        assertEquals(110.0, entriesStillPresent.first().computedTotal(), 0.001)
+
+        // Cleanup test files
+        pdf1.delete()
+        pdf3.delete()
+    }
 }

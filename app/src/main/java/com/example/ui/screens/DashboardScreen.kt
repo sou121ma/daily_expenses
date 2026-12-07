@@ -688,28 +688,6 @@ private fun CurrentMonthHeroCard(
                 modifier = Modifier.testTag("current_month_year_text")
             )
 
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = WarmGoldAccent.copy(alpha = 0.2f),
-                border = BorderStroke(1.dp, WarmGoldAccent.copy(alpha = 0.5f))
-            ) {
-                Text(
-                    text = stringResource(
-                        R.string.dashboard_days_in_month_format,
-                        todayInfo.daysInMonth,
-                        todayInfo.monthName
-                    ),
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontFamily = JetBrainsMonoFamily,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = WarmGoldAccent,
-                    modifier = Modifier
-                        .padding(horizontal = 12.dp, vertical = 7.dp)
-                        .testTag("days_in_month_text")
-                )
-            }
-
             Text(
                 text = "Today: ${todayInfo.formattedToday}",
                 style = MaterialTheme.typography.bodySmall,
