@@ -4,7 +4,9 @@ import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import java.util.UUID
 
 class ExpenseRepository(
     private val dao: ExpensesDao
@@ -17,8 +19,13 @@ class ExpenseRepository(
 
     fun observeMonths(): Flow<List<ExpenseMonth>> = dao.observeMonths()
 
-    fun observeEntries(monthId: String): Flow<List<ExpenseEntry>> =
-        dao.observeEntriesForMonth(monthId)
+    fun observeMonthTotals(): Flow<Map<String, Double>> =
+        dao.observeMonthTotals().map { rows ->
+            rows.associate { it.monthId to it.totalAmount }
+        }
+
+    fun observeEntries(monthId: String): Flow<List<ExpenseEntryWithCustomCosts>> =
+        dao.observeEntriesWithCustomCosts(monthId)
 
     suspend fun saveProfile(
         fullName: String,
@@ -64,7 +71,7 @@ class ExpenseRepository(
             val docId = DateAndCurrencyUtils.monthDocId(year, month)
             val existing = dao.getMonthById(docId)
             if (existing != null) {
-                val currentEntries = dao.getEntriesForMonthOnce(docId)
+                val currentEntries = dao.getEntriesWithCustomCostsOnce(docId)
                 withContext(Dispatchers.IO) {
                     MonthlyFileExporter.writeMonthlyCsvFile(appContext, existing, currentEntries)
                 }
@@ -132,10 +139,28 @@ class ExpenseRepository(
             validateAmount(input.launchAmount, "Launch")
             validateAmount(input.extraAmount, "Extra")
 
+            val validatedCustomDrafts = input.customCosts.mapIndexed { idx, cost ->
+                val cleanName = cost.name.trim()
+                require(cleanName.isNotEmpty() && cleanName.length <= 80) {
+                    "Custom cost name cannot be empty."
+                }
+                validateAmount(cost.amount, cleanName)
+                cost.copy(
+                    id = cost.id.ifBlank { UUID.randomUUID().toString() },
+                    name = cleanName,
+                    createdAt = if (cost.createdAt > 0L) cost.createdAt else System.currentTimeMillis() + idx
+                )
+            }
+
             val trimmedTag = input.launchTag.trim().take(30)
             val trimmedNote = input.note.trim().take(200)
-            val total = input.totalAmount
-            require(total in 0.0..7_000_000.0) { "Total amount out of bounds." }
+            val customSum = validatedCustomDrafts.sumOf { it.amount }
+            val total = input.autoAmount + input.trainAmount + input.metroAmount +
+                input.tiffinAmount + input.busAmount + input.launchAmount +
+                input.extraAmount + customSum
+            require(!total.isNaN() && !total.isInfinite() && total >= 0.0) {
+                "Total amount is invalid."
+            }
 
             val entryId = "${month.id}_${DateAndCurrencyUtils.dayDocId(input.dayOfMonth)}"
             val existing = existingEntry ?: dao.getEntryById(entryId)
@@ -157,7 +182,18 @@ class ExpenseRepository(
                 createdAt = existing?.createdAt ?: now,
                 updatedAt = now
             )
-            dao.upsertEntry(entity)
+            val customEntities = validatedCustomDrafts.map { draft ->
+                CustomCost(
+                    id = draft.id,
+                    entryId = entryId,
+                    monthId = month.id,
+                    dayOfMonth = input.dayOfMonth.toLong(),
+                    name = draft.name,
+                    amount = draft.amount,
+                    createdAt = draft.createdAt
+                )
+            }
+            dao.upsertEntryWithCustomCosts(entity, customEntities)
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -172,6 +208,57 @@ class ExpenseRepository(
     ): Result<Unit> {
         return try {
             dao.deleteEntry(monthId, dayOfMonth.toLong())
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun buildBackupJson(): Result<String> {
+        return try {
+            val profile = dao.getProfileOnce()
+            val months = dao.getMonthsOnce()
+            val allEntries = dao.getAllEntriesWithCustomCostsOnce()
+            val entriesByMonth = allEntries.groupBy { it.entry.monthId }
+            val json = BackupRestoreManager.serializeBackup(profile, months, entriesByMonth)
+            Result.success(json)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun restoreValidatedBackup(
+        backup: ValidatedBackup,
+        appContext: Context
+    ): Result<Unit> {
+        return try {
+            val oldMonths = dao.getMonthsOnce()
+            dao.replaceAllDataAtomically(
+                profile = backup.profile,
+                months = backup.months,
+                entries = backup.entries,
+                customCosts = backup.customCosts
+            )
+            // Keep local YourExpenses CSV folder in sync with restored data
+            withContext(Dispatchers.IO) {
+                val restoredMonthIds = backup.months.map { it.id }.toSet()
+                oldMonths.filter { it.id !in restoredMonthIds }.forEach { removed ->
+                    MonthlyFileExporter.deleteMonthlyCsvFile(appContext, removed.fileName)
+                }
+                val entriesWithCostsByMonth = dao.getAllEntriesWithCustomCostsOnce()
+                    .groupBy { it.entry.monthId }
+                backup.months.forEach { month ->
+                    MonthlyFileExporter.writeMonthlyCsvFile(
+                        context = appContext,
+                        month = month,
+                        entries = entriesWithCostsByMonth[month.id].orEmpty()
+                    )
+                }
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

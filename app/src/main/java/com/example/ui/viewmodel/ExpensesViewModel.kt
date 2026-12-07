@@ -1,17 +1,23 @@
 package com.example.ui.viewmodel
 
 import android.content.Context
+import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.BackupRestoreManager
 import com.example.data.DateAndCurrencyUtils
 import com.example.data.ExpenseEntry
 import com.example.data.ExpenseEntryInput
+import com.example.data.ExpenseEntryWithCustomCosts
 import com.example.data.ExpenseMonth
 import com.example.data.ExpenseRepository
 import com.example.data.MonthlyFileExporter
+import com.example.data.StorageCacheManager
+import com.example.data.StorageInfo
 import com.example.data.UiState
 import com.example.data.UserProfile
+import com.example.data.ValidatedBackup
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -43,6 +49,18 @@ class ExpensesViewModel(
     private val _isSaving = MutableStateFlow(false)
     val isSaving: StateFlow<Boolean> = _isSaving.asStateFlow()
 
+    private val _isBackupBusy = MutableStateFlow(false)
+    val isBackupBusy: StateFlow<Boolean> = _isBackupBusy.asStateFlow()
+
+    private val _pendingRestoreBackup = MutableStateFlow<ValidatedBackup?>(null)
+    val pendingRestoreBackup: StateFlow<ValidatedBackup?> = _pendingRestoreBackup.asStateFlow()
+
+    private val _storageInfo = MutableStateFlow(StorageInfo())
+    val storageInfo: StateFlow<StorageInfo> = _storageInfo.asStateFlow()
+
+    private val _isClearingStorage = MutableStateFlow(false)
+    val isClearingStorage: StateFlow<Boolean> = _isClearingStorage.asStateFlow()
+
     private val _userMessages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val userMessages: SharedFlow<String> = _userMessages.asSharedFlow()
 
@@ -72,32 +90,51 @@ class ExpensesViewModel(
             initialValue = UiState.Loading
         )
 
-    val selectedMonthEntriesState: StateFlow<UiState<List<ExpenseEntry>>> = _selectedMonthId
-        .flatMapLatest { monthId ->
-            if (monthId.isNullOrBlank()) {
-                flowOf(UiState.Success(emptyList()))
-            } else {
-                repository.observeEntries(monthId)
-                    .onEach { entries ->
-                        val month = (monthsState.value as? UiState.Success)?.data
-                            ?.firstOrNull { it.id == monthId }
-                        if (month != null) {
-                            syncCsvInBackground(month, entries)
-                        }
-                    }
-                    .map<List<ExpenseEntry>, UiState<List<ExpenseEntry>>> { UiState.Success(it) }
-                    .catch { error ->
-                        if (error is CancellationException) throw error
-                        Log.w(TAG, "Error loading local entries for $monthId", error)
-                        emit(UiState.Error(error.message ?: "Failed to load expenses"))
-                    }
-            }
+    val monthTotalsState: StateFlow<Map<String, Double>> = repository.observeMonthTotals()
+        .catch { error ->
+            if (error is CancellationException) throw error
+            Log.w(TAG, "Error observing month totals", error)
+            emit(emptyMap())
         }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-            initialValue = UiState.Loading
+            initialValue = emptyMap()
         )
+
+    val selectedMonthEntriesState: StateFlow<UiState<List<ExpenseEntryWithCustomCosts>>> =
+        _selectedMonthId
+            .flatMapLatest { monthId ->
+                if (monthId.isNullOrBlank()) {
+                    flowOf(UiState.Success(emptyList()))
+                } else {
+                    repository.observeEntries(monthId)
+                        .onEach { entries ->
+                            val month = (monthsState.value as? UiState.Success)?.data
+                                ?.firstOrNull { it.id == monthId }
+                            if (month != null) {
+                                syncCsvInBackground(month, entries)
+                            }
+                        }
+                        .map<List<ExpenseEntryWithCustomCosts>, UiState<List<ExpenseEntryWithCustomCosts>>> {
+                            UiState.Success(it)
+                        }
+                        .catch { error ->
+                            if (error is CancellationException) throw error
+                            Log.w(TAG, "Error loading local entries for $monthId", error)
+                            emit(UiState.Error(error.message ?: "Failed to load expenses"))
+                        }
+                }
+            }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+                initialValue = UiState.Loading
+            )
+
+    init {
+        refreshStorageInfo()
+    }
 
     fun openMonth(monthId: String) {
         _selectedMonthId.value = monthId
@@ -105,6 +142,7 @@ class ExpensesViewModel(
 
     fun closeMonth() {
         _selectedMonthId.value = null
+        refreshStorageInfo()
     }
 
     fun saveProfile(fullName: String, mobileNumber: String, onSaved: () -> Unit = {}) {
@@ -208,13 +246,18 @@ class ExpensesViewModel(
         }
     }
 
-    fun exportAndSharePdf(context: Context, month: ExpenseMonth, entries: List<ExpenseEntry>) {
+    fun exportAndSharePdf(
+        context: Context,
+        month: ExpenseMonth,
+        entries: List<ExpenseEntryWithCustomCosts>
+    ) {
         val profile = (profileState.value as? UiState.Success)?.data
         viewModelScope.launch {
             try {
                 val pdfFile = withContext(Dispatchers.IO) {
                     MonthlyFileExporter.generateMonthlyPdf(appContext, profile, month, entries)
                 }
+                refreshStorageInfo()
                 MonthlyFileExporter.shareFile(
                     context = context,
                     file = pdfFile,
@@ -228,7 +271,11 @@ class ExpensesViewModel(
         }
     }
 
-    fun shareMonthlyCsv(context: Context, month: ExpenseMonth, entries: List<ExpenseEntry>) {
+    fun shareMonthlyCsv(
+        context: Context,
+        month: ExpenseMonth,
+        entries: List<ExpenseEntryWithCustomCosts>
+    ) {
         viewModelScope.launch {
             try {
                 val csvFile = withContext(Dispatchers.IO) {
@@ -247,7 +294,115 @@ class ExpensesViewModel(
         }
     }
 
-    private fun syncCsvInBackground(month: ExpenseMonth, entries: List<ExpenseEntry>) {
+    // --- Backup & Restore (SAF) ---
+
+    fun createBackupToUri(uri: Uri) {
+        viewModelScope.launch {
+            _isBackupBusy.value = true
+            val result = withContext(Dispatchers.IO) {
+                val jsonRes = repository.buildBackupJson()
+                jsonRes.fold(
+                    onSuccess = { json -> BackupRestoreManager.writeBackupToUri(appContext, uri, json) },
+                    onFailure = { Result.failure(it) }
+                )
+            }
+            _isBackupBusy.value = false
+            result.onSuccess {
+                _userMessages.tryEmit("Backup created and saved successfully")
+            }.onFailure { err ->
+                Log.e(TAG, "Backup failed", err)
+                _userMessages.tryEmit("Backup failed: ${err.message ?: "Unknown error"}")
+            }
+        }
+    }
+
+    fun prepareRestoreFromUri(uri: Uri) {
+        viewModelScope.launch {
+            _isBackupBusy.value = true
+            val result = withContext(Dispatchers.IO) {
+                BackupRestoreManager.readAndValidateBackupFromUri(appContext, uri)
+            }
+            _isBackupBusy.value = false
+            result.onSuccess { validated ->
+                _pendingRestoreBackup.value = validated
+            }.onFailure { err ->
+                Log.w(TAG, "Backup validation failed", err)
+                _userMessages.tryEmit(err.message ?: "Selected file is not a valid backup")
+            }
+        }
+    }
+
+    fun cancelPendingRestore() {
+        _pendingRestoreBackup.value = null
+    }
+
+    fun confirmRestoreBackup() {
+        val backup = _pendingRestoreBackup.value ?: return
+        viewModelScope.launch {
+            _isBackupBusy.value = true
+            val result = repository.restoreValidatedBackup(backup, appContext)
+            _isBackupBusy.value = false
+            _pendingRestoreBackup.value = null
+            result.onSuccess {
+                _selectedMonthId.value = null
+                refreshStorageInfo()
+                _userMessages.tryEmit(
+                    "Restored ${backup.monthCount} months, ${backup.entryCount} daily records, and ${backup.customCostCount} custom costs"
+                )
+            }.onFailure { err ->
+                Log.e(TAG, "Restore transaction failed", err)
+                _userMessages.tryEmit("Restore failed: ${err.message ?: "No data was modified"}")
+            }
+        }
+    }
+
+    // --- Storage & Cache Management ---
+
+    fun refreshStorageInfo() {
+        viewModelScope.launch {
+            val info = withContext(Dispatchers.IO) {
+                StorageCacheManager.calculateStorage(appContext)
+            }
+            _storageInfo.value = info
+        }
+    }
+
+    fun clearTemporaryFilesAndCache() {
+        viewModelScope.launch {
+            _isClearingStorage.value = true
+            val clearResult = withContext(Dispatchers.IO) {
+                StorageCacheManager.clearTempAndCache(appContext)
+            }
+            _storageInfo.value = clearResult.remaining
+            _isClearingStorage.value = false
+
+            when {
+                clearResult.failedFiles > 0 && clearResult.deletedFiles == 0 -> {
+                    _userMessages.tryEmit("Could not delete ${clearResult.failedFiles} cache/temp file(s).")
+                }
+                clearResult.failedFiles > 0 -> {
+                    _userMessages.tryEmit(
+                        "Cleared ${DateAndCurrencyUtils.formatStorageSize(clearResult.clearedBytes)}, " +
+                            "but ${clearResult.failedFiles} file(s) could not be removed."
+                    )
+                }
+                clearResult.deletedFiles == 0 && clearResult.clearedBytes == 0L -> {
+                    _userMessages.tryEmit("Temporary files and cache are already empty.")
+                }
+                else -> {
+                    _userMessages.tryEmit(
+                        "Cleared ${DateAndCurrencyUtils.formatStorageSize(clearResult.clearedBytes)} of temporary files & cache."
+                    )
+                }
+            }
+        }
+    }
+
+    fun notifyMessage(message: String) {
+        _userMessages.tryEmit(message)
+    }
+
+    private fun syncCsvInBackground(month: ExpenseMonth, entries: List<ExpenseEntryWithCustomCosts>) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 MonthlyFileExporter.writeMonthlyCsvFile(appContext, month, entries)

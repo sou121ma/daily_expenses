@@ -5,7 +5,6 @@
     <!-- Welcome & Profile -->
     <string name="profile_setup_title">Welcome to Your Expenses</string>
     <string name="profile_setup_subtitle">Enter your full name and 10-digit mobile number to get started. Your details are saved locally on your device and can be edited anytime.</string>
-    <string name="profile_section_title">Profile</string>
     <string name="edit_profile_title">Edit Profile</string>
     <string name="action_edit_profile">Edit Profile</string>
     <string name="label_full_name">Full Name</string>
@@ -17,12 +16,18 @@
     <string name="action_cancel">Cancel</string>
     <string name="action_delete">Delete</string>
     <string name="action_edit">Edit</string>
+    <string name="action_add">Add</string>
     <string name="error_name_required">Please enter your full name.</string>
     <string name="error_mobile_invalid">Please enter a valid 10-digit mobile number.</string>
 
     <!-- Dashboard -->
     <string name="dashboard_current_month_label">CURRENT MONTH</string>
     <string name="dashboard_days_in_month_format">%1$d Days in %2$s</string>
+    <string name="dashboard_expense_overview_title">Dashboard – Expense Overview</string>
+    <string name="overview_previous_month">Previous Month Expenses</string>
+    <string name="overview_current_month">Current Month Expenses</string>
+    <string name="overview_no_records">No records</string>
+    <string name="overview_tap_to_open">Tap to open sheet</string>
     <string name="dashboard_add_new_month">Add New Month</string>
     <string name="dashboard_add_month_subtitle">Creates a local monthly ledger and auto-generates a CSV sheet in your YourExpenses folder.</string>
     <string name="dashboard_create_month_button">Add Month Sheet</string>
@@ -35,14 +40,33 @@
     <string name="confirm_delete_month_title">Delete Monthly Sheet?</string>
     <string name="confirm_delete_month_body">This will permanently remove %1$s %2$d and all its recorded expenses from this device and local folder.</string>
 
+    <!-- Backup & Restore -->
+    <string name="backup_section_title">Backup &amp; Restore Expenses</string>
+    <string name="backup_section_subtitle">Save a full JSON backup of your profile, monthly sheets, notes, and custom costs, or restore anytime.</string>
+    <string name="action_create_backup">Create Backup</string>
+    <string name="action_restore_backup">Restore Backup</string>
+    <string name="confirm_restore_title">Restore Backup?</string>
+    <string name="confirm_restore_message">Restoring this backup may replace existing expense records. Do you want to continue?</string>
+    <string name="action_restore">Restore</string>
+
+    <!-- Storage & Cache Management -->
+    <string name="storage_section_title">Storage &amp; Cache Management</string>
+    <string name="storage_section_subtitle">Manage temporary export files and application cache. Your database and expense sheets are never affected.</string>
+    <string name="storage_temp_files_label">Temporary Files Size</string>
+    <string name="storage_cache_size_label">Cache Size</string>
+    <string name="storage_total_clearable_label">Total Clearable Storage</string>
+    <string name="action_clear_temp_cache">Clear Temporary Files &amp; Cache</string>
+    <string name="confirm_clear_cache_title">Clear Temporary Files &amp; Cache?</string>
+    <string name="confirm_clear_cache_message">Are you sure you want to clear temporary files and cache? Your saved expenses and personal information will remain safe.</string>
+    <string name="action_clear_now">Clear Now</string>
+
     <!-- Month Sheet & Expense Popup -->
     <string name="action_add_expense">Add Expense</string>
     <string name="action_export_pdf">Export PDF</string>
     <string name="action_share_csv">Share CSV</string>
     <string name="view_mode_cards">Daily Cards</string>
     <string name="view_mode_table">Excel Sheet</string>
-    <string name="filter_logged_only">Logged Days</string>
-    <string name="filter_all_days">All Days</string>
+    <string name="day_empty_hint">No expenses recorded — tap to add</string>
     <string name="expense_dialog_add_title">Add Daily Expense</string>
     <string name="expense_dialog_edit_title">Edit Daily Expense</string>
     <string name="label_select_date">Select Date</string>
@@ -54,10 +78,18 @@
     <string name="label_launch">Launch / Lunch (₹)</string>
     <string name="label_launch_bank_chip">Bank (₹0 Cash)</string>
     <string name="label_extra">Extra (₹)</string>
+    <string name="label_custom_costs">Custom Costs</string>
+    <string name="label_custom_costs_colon">Custom Costs:</string>
+    <string name="action_add_custom_cost">Add Custom Cost</string>
+    <string name="custom_cost_dialog_title">Add Custom Cost</string>
+    <string name="custom_cost_edit_dialog_title">Edit Custom Cost</string>
+    <string name="label_custom_cost_name">Cost Name</string>
+    <string name="placeholder_custom_cost_name">e.g. Medicine, Stationery</string>
+    <string name="label_custom_cost_amount">Cost Amount (₹)</string>
+    <string name="error_custom_cost_name_required">Please enter a cost name.</string>
+    <string name="error_custom_cost_amount_invalid">Please enter a valid non-negative amount.</string>
     <string name="label_note">Duty / Remark Note (Optional)</string>
     <string name="label_auto_total">Auto-Calculated Day Total</string>
-    <string name="empty_month_title">No Expenses Recorded Yet</string>
-    <string name="empty_month_body">Tap Add Expense to open the form and record Auto, Train, Metro, Tiffin, Bus, Launch, or Extra costs.</string>
     <string name="confirm_delete_entry_title">Delete Expense Entry?</string>
     <string name="confirm_delete_entry_body">Remove all expense entries for %1$s?</string>
 
@@ -83,4 +115,6 @@
     <string name="cd_delete_entry">Delete expense entry</string>
     <string name="cd_edit_entry">Edit expense entry</string>
     <string name="cd_delete_month">Delete monthly sheet</string>
+    <string name="cd_edit_custom_cost">Edit custom cost</string>
+    <string name="cd_delete_custom_cost">Delete custom cost</string>
 </resources>

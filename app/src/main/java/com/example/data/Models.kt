@@ -1,10 +1,13 @@
 package com.example.data
 
 import androidx.annotation.Keep
+import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import androidx.room.Relation
+import java.util.UUID
 
 @Keep
 @Entity(tableName = "user_profile")
@@ -66,9 +69,60 @@ data class ExpenseEntry(
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 ) {
-    fun computedTotal(): Double =
+    fun baseCategoriesTotal(): Double =
         autoAmount + trainAmount + metroAmount + tiffinAmount + busAmount + launchAmount + extraAmount
 }
+
+@Keep
+@Entity(
+    tableName = "custom_costs",
+    foreignKeys = [
+        ForeignKey(
+            entity = ExpenseEntry::class,
+            parentColumns = ["id"],
+            childColumns = ["entryId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [
+        Index(value = ["entryId"]),
+        Index(value = ["monthId"])
+    ]
+)
+data class CustomCost(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val entryId: String = "",
+    val monthId: String = "",
+    val dayOfMonth: Long = 1L,
+    val name: String = "",
+    val amount: Double = 0.0,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Keep
+data class ExpenseEntryWithCustomCosts(
+    @Embedded val entry: ExpenseEntry,
+    @Relation(
+        parentColumn = "id",
+        entityColumn = "entryId"
+    )
+    val customCosts: List<CustomCost> = emptyList()
+) {
+    val sortedCustomCosts: List<CustomCost>
+        get() = customCosts.sortedBy { it.createdAt }
+
+    val customCostsTotal: Double
+        get() = customCosts.sumOf { it.amount }
+
+    fun computedTotal(): Double = entry.baseCategoriesTotal() + customCostsTotal
+}
+
+data class CustomCostDraft(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val amount: Double,
+    val createdAt: Long = System.currentTimeMillis()
+)
 
 data class ExpenseEntryInput(
     val dayOfMonth: Int,
@@ -80,11 +134,21 @@ data class ExpenseEntryInput(
     val launchAmount: Double,
     val launchTag: String,
     val extraAmount: Double,
+    val customCosts: List<CustomCostDraft> = emptyList(),
     val note: String
 ) {
+    val customCostsTotal: Double
+        get() = customCosts.sumOf { it.amount }
+
     val totalAmount: Double
-        get() = autoAmount + trainAmount + metroAmount + tiffinAmount + busAmount + launchAmount + extraAmount
+        get() = autoAmount + trainAmount + metroAmount + tiffinAmount + busAmount + launchAmount + extraAmount + customCostsTotal
 }
+
+@Keep
+data class MonthTotalRow(
+    val monthId: String,
+    val totalAmount: Double
+)
 
 data class MonthTotals(
     val autoTotal: Double = 0.0,
@@ -94,11 +158,12 @@ data class MonthTotals(
     val busTotal: Double = 0.0,
     val launchTotal: Double = 0.0,
     val extraTotal: Double = 0.0,
+    val customTotal: Double = 0.0,
     val grandTotal: Double = 0.0,
     val loggedDaysCount: Int = 0
 ) {
     companion object {
-        fun fromEntries(entries: List<ExpenseEntry>): MonthTotals {
+        fun fromEntries(entries: List<ExpenseEntryWithCustomCosts>): MonthTotals {
             var auto = 0.0
             var train = 0.0
             var metro = 0.0
@@ -106,10 +171,13 @@ data class MonthTotals(
             var bus = 0.0
             var launch = 0.0
             var extra = 0.0
+            var custom = 0.0
             var grand = 0.0
             var count = 0
-            for (e in entries) {
-                val rowSum = e.computedTotal()
+            for (item in entries) {
+                val e = item.entry
+                val cSum = item.customCostsTotal
+                val rowSum = e.baseCategoriesTotal() + cSum
                 auto += e.autoAmount
                 train += e.trainAmount
                 metro += e.metroAmount
@@ -117,8 +185,9 @@ data class MonthTotals(
                 bus += e.busAmount
                 launch += e.launchAmount
                 extra += e.extraAmount
+                custom += cSum
                 grand += rowSum
-                if (rowSum > 0.0 || e.launchTag.isNotBlank() || e.note.isNotBlank()) {
+                if (rowSum > 0.0 || e.launchTag.isNotBlank() || e.note.isNotBlank() || item.customCosts.isNotEmpty()) {
                     count++
                 }
             }
@@ -130,6 +199,7 @@ data class MonthTotals(
                 busTotal = bus,
                 launchTotal = launch,
                 extraTotal = extra,
+                customTotal = custom,
                 grandTotal = grand,
                 loggedDaysCount = count
             )

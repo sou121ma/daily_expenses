@@ -24,6 +24,13 @@ object DateAndCurrencyUtils {
         val formattedToday: String
     )
 
+    data class YearMonthInfo(
+        val year: Int,
+        val month: Int, // 1..12
+        val monthName: String,
+        val monthId: String
+    )
+
     fun currentDateInfo(): CurrentDateInfo {
         val cal = Calendar.getInstance()
         val year = cal.get(Calendar.YEAR)
@@ -39,6 +46,26 @@ object DateAndCurrencyUtils {
             monthName = name,
             daysInMonth = days,
             formattedToday = formatter.format(cal.time)
+        )
+    }
+
+    fun previousMonthOf(year: Int, month: Int): YearMonthInfo {
+        val prevYear = if (month <= 1) year - 1 else year
+        val prevMonth = if (month <= 1) 12 else month - 1
+        return YearMonthInfo(
+            year = prevYear,
+            month = prevMonth,
+            monthName = monthName(prevMonth),
+            monthId = monthDocId(prevYear, prevMonth)
+        )
+    }
+
+    fun currentMonthOf(year: Int, month: Int): YearMonthInfo {
+        return YearMonthInfo(
+            year = year,
+            month = month,
+            monthName = monthName(month),
+            monthId = monthDocId(year, month)
         )
     }
 
@@ -62,6 +89,10 @@ object DateAndCurrencyUtils {
         cal.set(Calendar.DAY_OF_MONTH, dayOfMonth)
         val fmt = SimpleDateFormat("EEEE, d MMMM, yyyy", Locale.ENGLISH)
         return fmt.format(cal.time)
+    }
+
+    fun formatCardDate(year: Int, month: Int, dayOfMonth: Int): String {
+        return "$dayOfMonth ${monthName(month)} $year"
     }
 
     fun formatShortDate(year: Int, month: Int, dayOfMonth: Int): String {
@@ -95,6 +126,22 @@ object DateAndCurrencyUtils {
 
     fun buildPdfFileName(monthName: String, year: Int): String =
         "Your_Expenses_${monthName}_${year}.pdf"
+
+    fun buildBackupFileName(cal: Calendar = Calendar.getInstance()): String {
+        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        return "Your_Expenses_Backup_${fmt.format(cal.time)}.json"
+    }
+
+    fun formatStorageSize(bytes: Long): String {
+        val safe = bytes.coerceAtLeast(0L)
+        if (safe < 1024L) return "$safe B"
+        val kb = safe / 1024.0
+        if (kb < 1024.0) return String.format(Locale.US, "%.1f KB", kb)
+        val mb = kb / 1024.0
+        if (mb < 1024.0) return String.format(Locale.US, "%.2f MB", mb)
+        val gb = mb / 1024.0
+        return String.format(Locale.US, "%.2f GB", gb)
+    }
 
     fun formatAmountRaw(amount: Double): String {
         if (abs(amount) < 0.005) return ""

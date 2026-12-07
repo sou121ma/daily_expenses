@@ -30,8 +30,6 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -72,10 +70,17 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.DateAndCurrencyUtils
 import com.example.data.ExpenseMonth
+import com.example.data.StorageInfo
 import com.example.data.UiState
 import com.example.data.UserProfile
+import com.example.data.ValidatedBackup
 import com.example.ui.components.AppIcons
+import com.example.ui.components.BackupRestoreSection
+import com.example.ui.components.ClearStorageConfirmationDialog
 import com.example.ui.components.CreatorFooter
+import com.example.ui.components.ExpenseOverviewSection
+import com.example.ui.components.RestoreBackupConfirmationDialog
+import com.example.ui.components.StorageCacheSection
 import com.example.ui.theme.DeepForestHeroEnd
 import com.example.ui.theme.DeepForestHeroStart
 import com.example.ui.theme.JetBrainsMonoFamily
@@ -86,23 +91,41 @@ import com.example.ui.theme.WarmGoldAccent
 fun DashboardScreen(
     profile: UserProfile,
     monthsState: UiState<List<ExpenseMonth>>,
+    monthTotals: Map<String, Double>,
+    storageInfo: StorageInfo,
     isSaving: Boolean,
+    isBackupBusy: Boolean,
+    isClearingStorage: Boolean,
+    pendingRestoreBackup: ValidatedBackup?,
     snackbarHostState: SnackbarHostState,
     onEditProfile: (fullName: String, mobileNumber: String) -> Unit,
     onAddMonth: (year: Int, month: Int) -> Unit,
     onOpenMonth: (ExpenseMonth) -> Unit,
-    onDeleteMonth: (ExpenseMonth) -> Unit
+    onDeleteMonth: (ExpenseMonth) -> Unit,
+    onCreateBackup: () -> Unit,
+    onRestoreBackup: () -> Unit,
+    onConfirmRestore: () -> Unit,
+    onCancelRestore: () -> Unit,
+    onClearTempCache: () -> Unit,
+    onNotifyMessage: (String) -> Unit
 ) {
-    val todayInfo = remember { DateAndCurrencyUtils.currentDateInfo() }
+    val todayInfo = DateAndCurrencyUtils.currentDateInfo()
+    val currentMonthInfo = DateAndCurrencyUtils.currentMonthOf(todayInfo.year, todayInfo.month)
+    val previousMonthInfo = DateAndCurrencyUtils.previousMonthOf(todayInfo.year, todayInfo.month)
+
     var selectedNewMonth by remember { mutableIntStateOf(todayInfo.month) }
     var selectedNewYear by remember { mutableIntStateOf(todayInfo.year) }
     var monthDropdownExpanded by remember { mutableStateOf(false) }
     var showEditProfileDialog by remember { mutableStateOf(false) }
+    var showClearStorageDialog by remember { mutableStateOf(false) }
     var monthPendingDelete by remember { mutableStateOf<ExpenseMonth?>(null) }
 
     val monthsList = (monthsState as? UiState.Success)?.data ?: emptyList()
-    val currentMonthId = DateAndCurrencyUtils.monthDocId(todayInfo.year, todayInfo.month)
-    val existingCurrentMonth = monthsList.firstOrNull { it.id == currentMonthId }
+    val existingCurrentMonth = monthsList.firstOrNull { it.id == currentMonthInfo.monthId }
+    val existingPreviousMonth = monthsList.firstOrNull { it.id == previousMonthInfo.monthId }
+
+    val currentMonthTotal = monthTotals[currentMonthInfo.monthId] ?: 0.0
+    val previousMonthTotal = monthTotals[previousMonthInfo.monthId] ?: 0.0
 
     val previewMonthName = DateAndCurrencyUtils.monthName(selectedNewMonth)
     val previewDaysCount = DateAndCurrencyUtils.daysInMonth(selectedNewYear, selectedNewMonth)
@@ -111,6 +134,7 @@ fun DashboardScreen(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
+            // 1. App Header: Your Expenses, Current Month and Year, Edit Profile option
             TopAppBar(
                 title = {
                     Column {
@@ -120,7 +144,7 @@ fun DashboardScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "${profile.fullName} • ${profile.mobileNumber}",
+                            text = "${todayInfo.monthName} ${todayInfo.year}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -129,14 +153,24 @@ fun DashboardScreen(
                     }
                 },
                 actions = {
-                    IconButton(
+                    TextButton(
                         onClick = { showEditProfileDialog = true },
-                        modifier = Modifier.testTag("dashboard_edit_profile_button")
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("dashboard_edit_profile_button")
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Edit,
                             contentDescription = stringResource(R.string.cd_edit_profile),
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.action_edit_profile),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 },
@@ -160,14 +194,12 @@ fun DashboardScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // 1. Current Month & Year + Days in Month Hero Card
+                // 2. Current Month Information (Month name, Total days, Current date)
                 item(key = "current_month_hero") {
                     CurrentMonthHeroCard(
                         todayInfo = todayInfo,
-                        profile = profile,
                         hasCurrentMonthSheet = existingCurrentMonth != null,
                         isSaving = isSaving,
-                        onEditProfileClick = { showEditProfileDialog = true },
                         onOpenOrCreateCurrentMonth = {
                             if (existingCurrentMonth != null) {
                                 onOpenMonth(existingCurrentMonth)
@@ -178,15 +210,33 @@ fun DashboardScreen(
                     )
                 }
 
-                // 2. Profile Section (Saved Name, Mobile Number & Edit Profile button)
-                item(key = "profile_section_card") {
-                    ProfileSectionCard(
-                        profile = profile,
-                        onEditProfileClick = { showEditProfileDialog = true }
+                // 3. Dashboard – Expense Overview (Previous Month + Current Month)
+                item(key = "expense_overview") {
+                    ExpenseOverviewSection(
+                        previousMonthInfo = previousMonthInfo,
+                        currentMonthInfo = currentMonthInfo,
+                        previousMonthRecord = existingPreviousMonth,
+                        currentMonthRecord = existingCurrentMonth,
+                        previousMonthTotal = previousMonthTotal,
+                        currentMonthTotal = currentMonthTotal,
+                        onOpenPreviousMonth = {
+                            if (existingPreviousMonth != null) {
+                                onOpenMonth(existingPreviousMonth)
+                            } else {
+                                onNotifyMessage("No saved monthly sheet for ${previousMonthInfo.monthName} ${previousMonthInfo.year}.")
+                            }
+                        },
+                        onOpenCurrentMonth = {
+                            if (existingCurrentMonth != null) {
+                                onOpenMonth(existingCurrentMonth)
+                            } else {
+                                onNotifyMessage("No saved monthly sheet for ${currentMonthInfo.monthName} ${currentMonthInfo.year} yet. Tap 'Start This Month' above.")
+                            }
+                        }
                     )
                 }
 
-                // 3. Add New Month Section (auto-creates local CSV file in YourExpenses folder)
+                // 4. Add New Month Section
                 item(key = "add_new_month_card") {
                     Card(
                         modifier = Modifier
@@ -233,7 +283,6 @@ fun DashboardScreen(
                                 }
                             }
 
-                            // Month dropdown + Year stepper
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -321,7 +370,6 @@ fun DashboardScreen(
                                 }
                             }
 
-                            // Auto-generated folder file preview pill
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
@@ -386,7 +434,7 @@ fun DashboardScreen(
                     }
                 }
 
-                // 4. Monthly Expense Files Header
+                // 5. Monthly Expense Files Header & List
                 item(key = "months_header") {
                     Row(
                         modifier = Modifier
@@ -416,7 +464,6 @@ fun DashboardScreen(
                     }
                 }
 
-                // 5. Monthly Files List (responsive 1 or 2 columns)
                 item(key = "months_grid") {
                     when (monthsState) {
                         is UiState.Loading -> {
@@ -456,7 +503,8 @@ fun DashboardScreen(
                                             monthsState.data.forEach { month ->
                                                 MonthFileCard(
                                                     month = month,
-                                                    isCurrentMonth = month.id == currentMonthId,
+                                                    monthTotal = monthTotals[month.id] ?: 0.0,
+                                                    isCurrentMonth = month.id == currentMonthInfo.monthId,
                                                     onClick = { onOpenMonth(month) },
                                                     onDeleteClick = { monthPendingDelete = month }
                                                 )
@@ -473,7 +521,8 @@ fun DashboardScreen(
                                                         Box(modifier = Modifier.weight(1f)) {
                                                             MonthFileCard(
                                                                 month = month,
-                                                                isCurrentMonth = month.id == currentMonthId,
+                                                                monthTotal = monthTotals[month.id] ?: 0.0,
+                                                                isCurrentMonth = month.id == currentMonthInfo.monthId,
                                                                 onClick = { onOpenMonth(month) },
                                                                 onDeleteClick = { monthPendingDelete = month }
                                                             )
@@ -492,7 +541,25 @@ fun DashboardScreen(
                     }
                 }
 
-                // 6. Creator Footer & Help Me Section
+                // 6. Backup & Restore Expenses
+                item(key = "backup_restore") {
+                    BackupRestoreSection(
+                        isBusy = isBackupBusy,
+                        onCreateBackup = onCreateBackup,
+                        onRestoreBackup = onRestoreBackup
+                    )
+                }
+
+                // 7. Storage & Cache Management
+                item(key = "storage_cache") {
+                    StorageCacheSection(
+                        storageInfo = storageInfo,
+                        isClearing = isClearingStorage,
+                        onClearClick = { showClearStorageDialog = true }
+                    )
+                }
+
+                // 8. Existing Footer (Created by Soumajit Maity + Social + Helps Me UPI)
                 item(key = "creator_footer") {
                     CreatorFooter()
                 }
@@ -510,6 +577,25 @@ fun DashboardScreen(
                 onEditProfile(newName, newMobile)
                 showEditProfileDialog = false
             }
+        )
+    }
+
+    if (pendingRestoreBackup != null) {
+        RestoreBackupConfirmationDialog(
+            backup = pendingRestoreBackup,
+            isBusy = isBackupBusy,
+            onConfirm = onConfirmRestore,
+            onDismiss = onCancelRestore
+        )
+    }
+
+    if (showClearStorageDialog) {
+        ClearStorageConfirmationDialog(
+            onConfirm = {
+                showClearStorageDialog = false
+                onClearTempCache()
+            },
+            onDismiss = { showClearStorageDialog = false }
         )
     }
 
@@ -552,110 +638,10 @@ fun DashboardScreen(
 }
 
 @Composable
-private fun ProfileSectionCard(
-    profile: UserProfile,
-    onEditProfileClick: () -> Unit
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("profile_section_card"),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(46.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Person,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.profile_section_title),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = profile.fullName,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("profile_saved_name")
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Phone,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Text(
-                        text = profile.mobileNumber,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontFamily = JetBrainsMonoFamily
-                        ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.testTag("profile_saved_mobile")
-                    )
-                }
-            }
-
-            OutlinedButton(
-                onClick = onEditProfileClick,
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .testTag("profile_section_edit_button"),
-                shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Edit,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = stringResource(R.string.action_edit_profile),
-                    style = MaterialTheme.typography.labelLarge
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun CurrentMonthHeroCard(
     todayInfo: DateAndCurrencyUtils.CurrentDateInfo,
-    profile: UserProfile,
     hasCurrentMonthSheet: Boolean,
     isSaving: Boolean,
-    onEditProfileClick: () -> Unit,
     onOpenOrCreateCurrentMonth: () -> Unit
 ) {
     Box(
@@ -671,64 +657,30 @@ private fun CurrentMonthHeroCard(
             .testTag("current_month_hero_card")
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = Color.White.copy(alpha = 0.14f)
             ) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = Color.White.copy(alpha = 0.14f)
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.DateRange,
-                            contentDescription = null,
-                            tint = WarmGoldAccent,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = stringResource(R.string.dashboard_current_month_label),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = WarmGoldAccent,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = Color.White.copy(alpha = 0.14f),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .clickable(onClick = onEditProfileClick)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Person,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = profile.fullName.split(" ").firstOrNull() ?: profile.fullName,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White,
-                            maxLines = 1
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Filled.DateRange,
+                        contentDescription = null,
+                        tint = WarmGoldAccent,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.dashboard_current_month_label),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = WarmGoldAccent,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
 
-            // Current Month & Year Name
             Text(
                 text = "${todayInfo.monthName} ${todayInfo.year}",
                 style = MaterialTheme.typography.displaySmall,
@@ -736,39 +688,32 @@ private fun CurrentMonthHeroCard(
                 modifier = Modifier.testTag("current_month_year_text")
             )
 
-            // Days in this month highlight
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = WarmGoldAccent.copy(alpha = 0.2f),
+                border = BorderStroke(1.dp, WarmGoldAccent.copy(alpha = 0.5f))
             ) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = WarmGoldAccent.copy(alpha = 0.2f),
-                    border = BorderStroke(1.dp, WarmGoldAccent.copy(alpha = 0.5f))
-                ) {
-                    Text(
-                        text = stringResource(
-                            R.string.dashboard_days_in_month_format,
-                            todayInfo.daysInMonth,
-                            todayInfo.monthName
-                        ),
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontFamily = JetBrainsMonoFamily,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        color = WarmGoldAccent,
-                        modifier = Modifier
-                            .padding(horizontal = 12.dp, vertical = 7.dp)
-                            .testTag("days_in_month_text")
-                    )
-                }
+                Text(
+                    text = stringResource(
+                        R.string.dashboard_days_in_month_format,
+                        todayInfo.daysInMonth,
+                        todayInfo.monthName
+                    ),
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = JetBrainsMonoFamily,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = WarmGoldAccent,
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                        .testTag("days_in_month_text")
+                )
             }
 
             Text(
                 text = "Today: ${todayInfo.formattedToday}",
                 style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.8f)
+                color = Color.White.copy(alpha = 0.85f)
             )
 
             Button(
@@ -806,6 +751,7 @@ private fun CurrentMonthHeroCard(
 @Composable
 private fun MonthFileCard(
     month: ExpenseMonth,
+    monthTotal: Double,
     isCurrentMonth: Boolean,
     onClick: () -> Unit,
     onDeleteClick: () -> Unit
@@ -878,16 +824,19 @@ private fun MonthFileCard(
                     }
                 }
                 Text(
-                    text = "${month.daysInMonth} Days • Tap to manage expenses",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = "${month.daysInMonth} Days • Total: ${DateAndCurrencyUtils.formatInr(monthTotal)}",
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontFamily = JetBrainsMonoFamily,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = MaterialTheme.colorScheme.primary
                 )
                 Text(
                     text = "YourExpenses/${month.fileName}",
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = JetBrainsMonoFamily
                     ),
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

@@ -4,10 +4,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -19,10 +19,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -49,22 +52,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.R
+import com.example.data.CustomCostDraft
 import com.example.data.DateAndCurrencyUtils
 import com.example.data.ExpenseEntry
 import com.example.data.ExpenseEntryInput
+import com.example.data.ExpenseEntryWithCustomCosts
 import com.example.data.ExpenseMonth
 import com.example.ui.theme.JetBrainsMonoFamily
+import java.util.UUID
 
 @Composable
 fun ExpenseEntryDialog(
     month: ExpenseMonth,
     initialDay: Int,
-    entriesByDay: Map<Int, ExpenseEntry>,
+    entriesByDay: Map<Int, ExpenseEntryWithCustomCosts>,
     isSaving: Boolean,
     onDismiss: () -> Unit,
     onSave: (ExpenseEntryInput, ExpenseEntry?) -> Unit,
@@ -85,21 +93,36 @@ fun ExpenseEntryDialog(
     var launchText by remember { mutableStateOf("") }
     var isBankLaunch by remember { mutableStateOf(false) }
     var extraText by remember { mutableStateOf("") }
+    var customCosts by remember { mutableStateOf<List<CustomCostDraft>>(emptyList()) }
     var noteText by remember { mutableStateOf("") }
 
-    val existingForDay = entriesByDay[selectedDay]
+    // Sub-popup state for Add / Edit Custom Cost
+    var showCustomCostDialog by remember { mutableStateOf(false) }
+    var editingCustomCost by remember { mutableStateOf<CustomCostDraft?>(null) }
 
-    LaunchedEffect(selectedDay, existingForDay) {
-        if (existingForDay != null) {
-            autoText = DateAndCurrencyUtils.formatAmountRaw(existingForDay.autoAmount)
-            trainText = DateAndCurrencyUtils.formatAmountRaw(existingForDay.trainAmount)
-            metroText = DateAndCurrencyUtils.formatAmountRaw(existingForDay.metroAmount)
-            tiffinText = DateAndCurrencyUtils.formatAmountRaw(existingForDay.tiffinAmount)
-            busText = DateAndCurrencyUtils.formatAmountRaw(existingForDay.busAmount)
-            launchText = DateAndCurrencyUtils.formatAmountRaw(existingForDay.launchAmount)
-            isBankLaunch = existingForDay.launchTag.equals("Bank", ignoreCase = true)
-            extraText = DateAndCurrencyUtils.formatAmountRaw(existingForDay.extraAmount)
-            noteText = existingForDay.note
+    val existingItemForDay = entriesByDay[selectedDay]
+    val existingEntryForDay = existingItemForDay?.entry
+
+    LaunchedEffect(selectedDay, existingItemForDay) {
+        if (existingItemForDay != null) {
+            val e = existingItemForDay.entry
+            autoText = DateAndCurrencyUtils.formatAmountRaw(e.autoAmount)
+            trainText = DateAndCurrencyUtils.formatAmountRaw(e.trainAmount)
+            metroText = DateAndCurrencyUtils.formatAmountRaw(e.metroAmount)
+            tiffinText = DateAndCurrencyUtils.formatAmountRaw(e.tiffinAmount)
+            busText = DateAndCurrencyUtils.formatAmountRaw(e.busAmount)
+            launchText = DateAndCurrencyUtils.formatAmountRaw(e.launchAmount)
+            isBankLaunch = e.launchTag.equals("Bank", ignoreCase = true)
+            extraText = DateAndCurrencyUtils.formatAmountRaw(e.extraAmount)
+            customCosts = existingItemForDay.sortedCustomCosts.map { c ->
+                CustomCostDraft(
+                    id = c.id,
+                    name = c.name,
+                    amount = c.amount,
+                    createdAt = c.createdAt
+                )
+            }
+            noteText = e.note
         } else {
             autoText = ""
             trainText = ""
@@ -109,6 +132,7 @@ fun ExpenseEntryDialog(
             launchText = ""
             isBankLaunch = false
             extraText = ""
+            customCosts = emptyList()
             noteText = ""
         }
     }
@@ -120,7 +144,8 @@ fun ExpenseEntryDialog(
     val busVal = parseAmount(busText)
     val launchVal = if (isBankLaunch) 0.0 else parseAmount(launchText)
     val extraVal = parseAmount(extraText)
-    val liveTotal = autoVal + trainVal + metroVal + tiffinVal + busVal + launchVal + extraVal
+    val customTotal = customCosts.sumOf { it.amount }
+    val liveTotal = autoVal + trainVal + metroVal + tiffinVal + busVal + launchVal + extraVal + customTotal
 
     Dialog(
         onDismissRequest = { if (!isSaving) onDismiss() },
@@ -148,7 +173,7 @@ fun ExpenseEntryDialog(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = if (existingForDay == null) {
+                        text = if (existingEntryForDay == null) {
                             stringResource(R.string.expense_dialog_add_title)
                         } else {
                             stringResource(R.string.expense_dialog_edit_title)
@@ -309,7 +334,7 @@ fun ExpenseEntryDialog(
                         )
                     }
 
-                    // Launch + Quick "Bank" Chip matching user's November sheet
+                    // Launch + Quick "Bank" Chip
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -352,6 +377,142 @@ fun ExpenseEntryDialog(
                         )
                     }
 
+                    // Custom Costs Section — immediately BEFORE Duty / Remark Note
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("dialog_custom_costs_section")
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.label_custom_costs),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                if (customCosts.isNotEmpty()) {
+                                    Text(
+                                        text = DateAndCurrencyUtils.formatInr(customTotal),
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontFamily = JetBrainsMonoFamily,
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+
+                            if (customCosts.isNotEmpty()) {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    customCosts.forEach { cost ->
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = MaterialTheme.colorScheme.surface,
+                                            border = BorderStroke(
+                                                1.dp,
+                                                MaterialTheme.colorScheme.outlineVariant
+                                            ),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("custom_cost_row_${cost.id}")
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Text(
+                                                    text = cost.name,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                Text(
+                                                    text = DateAndCurrencyUtils.formatInr(cost.amount),
+                                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                                        fontFamily = JetBrainsMonoFamily,
+                                                        fontWeight = FontWeight.Bold
+                                                    ),
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                                IconButton(
+                                                    onClick = {
+                                                        editingCustomCost = cost
+                                                        showCustomCostDialog = true
+                                                    },
+                                                    modifier = Modifier.testTag("edit_custom_cost_${cost.id}")
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Edit,
+                                                        contentDescription = stringResource(R.string.cd_edit_custom_cost),
+                                                        tint = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                                IconButton(
+                                                    onClick = {
+                                                        customCosts = customCosts.filterNot { it.id == cost.id }
+                                                    },
+                                                    modifier = Modifier.testTag("delete_custom_cost_${cost.id}")
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Delete,
+                                                        contentDescription = stringResource(R.string.cd_delete_custom_cost),
+                                                        tint = MaterialTheme.colorScheme.error,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            OutlinedButton(
+                                onClick = {
+                                    editingCustomCost = null
+                                    showCustomCostDialog = true
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("add_custom_cost_button"),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Add,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.action_add_custom_cost),
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+
+                    // Duty / Remark Note field (immediately AFTER Custom Costs)
                     OutlinedTextField(
                         value = noteText,
                         onValueChange = { noteText = it.take(200) },
@@ -375,11 +536,20 @@ fun ExpenseEntryDialog(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = stringResource(R.string.label_auto_total),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
+                            Column {
+                                Text(
+                                    text = stringResource(R.string.label_auto_total),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                if (customCosts.isNotEmpty()) {
+                                    Text(
+                                        text = "Includes ${customCosts.size} custom cost${if (customCosts.size == 1) "" else "s"}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                    )
+                                }
+                            }
                             Text(
                                 text = DateAndCurrencyUtils.formatInr(liveTotal),
                                 style = MaterialTheme.typography.headlineSmall.copy(
@@ -401,7 +571,7 @@ fun ExpenseEntryDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (existingForDay != null) {
+                    if (existingEntryForDay != null) {
                         OutlinedButton(
                             onClick = { onDelete(selectedDay) },
                             enabled = !isSaving,
@@ -443,9 +613,10 @@ fun ExpenseEntryDialog(
                                 launchAmount = launchVal,
                                 launchTag = if (isBankLaunch) "Bank" else "",
                                 extraAmount = extraVal,
+                                customCosts = customCosts,
                                 note = noteText.trim()
                             )
-                            onSave(input, existingForDay)
+                            onSave(input, existingEntryForDay)
                         },
                         enabled = !isSaving,
                         modifier = Modifier
@@ -466,6 +637,146 @@ fun ExpenseEntryDialog(
             }
         }
     }
+
+    if (showCustomCostDialog) {
+        CustomCostPopupDialog(
+            initial = editingCustomCost,
+            onDismiss = {
+                showCustomCostDialog = false
+                editingCustomCost = null
+            },
+            onConfirm = { name, amount ->
+                val editing = editingCustomCost
+                customCosts = if (editing != null) {
+                    customCosts.map { existing ->
+                        if (existing.id == editing.id) {
+                            existing.copy(name = name, amount = amount)
+                        } else {
+                            existing
+                        }
+                    }
+                } else {
+                    customCosts + CustomCostDraft(
+                        id = UUID.randomUUID().toString(),
+                        name = name,
+                        amount = amount,
+                        createdAt = System.currentTimeMillis()
+                    )
+                }
+                showCustomCostDialog = false
+                editingCustomCost = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun CustomCostPopupDialog(
+    initial: CustomCostDraft?,
+    onDismiss: () -> Unit,
+    onConfirm: (name: String, amount: Double) -> Unit
+) {
+    var costName by remember(initial) { mutableStateOf(initial?.name ?: "") }
+    var costAmountText by remember(initial) {
+        mutableStateOf(
+            if (initial != null) DateAndCurrencyUtils.formatAmountRaw(initial.amount).ifEmpty { "0" } else ""
+        )
+    }
+    var nameError by remember { mutableStateOf<String?>(null) }
+    var amountError by remember { mutableStateOf<String?>(null) }
+
+    val nameRequiredMsg = stringResource(R.string.error_custom_cost_name_required)
+    val amountInvalidMsg = stringResource(R.string.error_custom_cost_amount_invalid)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = if (initial == null) {
+                    stringResource(R.string.custom_cost_dialog_title)
+                } else {
+                    stringResource(R.string.custom_cost_edit_dialog_title)
+                },
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = costName,
+                    onValueChange = {
+                        costName = it.take(80)
+                        nameError = null
+                    },
+                    label = { Text(stringResource(R.string.label_custom_cost_name)) },
+                    placeholder = { Text(stringResource(R.string.placeholder_custom_cost_name)) },
+                    isError = nameError != null,
+                    supportingText = nameError?.let { msg -> { Text(msg) } },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("custom_cost_name_input")
+                )
+
+                OutlinedTextField(
+                    value = costAmountText,
+                    onValueChange = {
+                        costAmountText = sanitizeDecimal(it)
+                        amountError = null
+                    },
+                    label = { Text(stringResource(R.string.label_custom_cost_amount)) },
+                    placeholder = { Text("e.g. 50") },
+                    isError = amountError != null,
+                    supportingText = amountError?.let { msg -> { Text(msg) } },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = JetBrainsMonoFamily),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("custom_cost_amount_input")
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val trimmedName = costName.trim()
+                    val parsedAmount = costAmountText.trim().toDoubleOrNull()
+                    var valid = true
+                    if (trimmedName.isEmpty()) {
+                        nameError = nameRequiredMsg
+                        valid = false
+                    }
+                    if (parsedAmount == null || parsedAmount.isNaN() || parsedAmount.isInfinite() || parsedAmount < 0.0 || parsedAmount > 1_000_000.0) {
+                        amountError = amountInvalidMsg
+                        valid = false
+                    }
+                    if (valid && parsedAmount != null) {
+                        onConfirm(trimmedName, parsedAmount)
+                    }
+                },
+                modifier = Modifier.testTag("custom_cost_confirm_button")
+            ) {
+                Text(
+                    text = if (initial == null) {
+                        stringResource(R.string.action_add)
+                    } else {
+                        stringResource(R.string.action_save_changes)
+                    }
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("custom_cost_cancel_button")
+            ) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        }
+    )
 }
 
 @Composable

@@ -28,29 +28,30 @@ object MonthlyFileExporter {
 
     /**
      * Automatically creates or updates the Excel-compatible CSV file inside the
-     * app's YourExpenses folder, matching the exact reference sheet columns:
-     * Date, Auto, Train, Metro, Tiffin, Bus, Launch, Extra, Total + TOTAL footer row.
+     * app's YourExpenses folder, preserving the reference sheet columns plus
+     * Custom Costs breakdown & Custom Total.
      */
     fun writeMonthlyCsvFile(
         context: Context,
         month: ExpenseMonth,
-        entries: List<ExpenseEntry>
+        entries: List<ExpenseEntryWithCustomCosts>
     ): File {
         val file = getMonthlyCsvFile(context, month.fileName)
-        val entryByDay = entries.associateBy { it.dayOfMonth.toInt() }
+        val entryByDay = entries.associateBy { it.entry.dayOfMonth.toInt() }
         val yearInt = month.year.toInt()
         val monthInt = month.month.toInt()
         val totalDays = month.daysInMonth.toInt()
         val totals = MonthTotals.fromEntries(entries)
 
         val sb = StringBuilder()
-        sb.appendLine(",Date ,Auto ,Train,Metro,Tiffin,Bus,Launch,Extra,Total")
+        sb.appendLine(",Date ,Auto ,Train,Metro,Tiffin,Bus,Launch,Extra,Custom Costs,Custom Total,Total")
         for (day in 1..totalDays) {
             val dateText = DateAndCurrencyUtils.formatExcelDate(yearInt, monthInt, day)
-            val entry = entryByDay[day]
-            if (entry == null) {
-                sb.appendLine(",\"$dateText\",,,,,,,, ₹ - ")
+            val item = entryByDay[day]
+            if (item == null) {
+                sb.appendLine(",\"$dateText\",,,,,,,,,, ₹ - ")
             } else {
+                val entry = item.entry
                 val autoStr = DateAndCurrencyUtils.formatAmountRaw(entry.autoAmount)
                 val trainStr = DateAndCurrencyUtils.formatAmountRaw(entry.trainAmount)
                 val metroStr = DateAndCurrencyUtils.formatAmountRaw(entry.metroAmount)
@@ -62,16 +63,24 @@ object MonthlyFileExporter {
                     else -> DateAndCurrencyUtils.formatAmountRaw(entry.launchAmount)
                 }
                 val extraStr = DateAndCurrencyUtils.formatAmountRaw(entry.extraAmount)
-                val rowTotal = entry.computedTotal()
+                val customDetails = item.sortedCustomCosts.joinToString("; ") { cost ->
+                    "${cost.name}: ${DateAndCurrencyUtils.formatAmountRaw(cost.amount).ifEmpty { "0" }}"
+                }
+                val customTotalStr = DateAndCurrencyUtils.formatAmountRaw(item.customCostsTotal)
+                val rowTotal = item.computedTotal()
                 val totalStr = if (rowTotal <= 0.005) " ₹ - " else "\" ${DateAndCurrencyUtils.formatInr(rowTotal)} \""
-                sb.appendLine(",\"$dateText\",$autoStr,$trainStr,$metroStr,$tiffinStr,$busStr,$launchStr,$extraStr,$totalStr")
+                sb.appendLine(
+                    ",\"$dateText\",$autoStr,$trainStr,$metroStr,$tiffinStr,$busStr,$launchStr,$extraStr," +
+                        "${escapeCsv(customDetails)},$customTotalStr,$totalStr"
+                )
             }
         }
         sb.appendLine(
             ",TOTAL,${formatTotalCell(totals.autoTotal)},${formatTotalCell(totals.trainTotal)}," +
                 "${formatTotalCell(totals.metroTotal)},${formatTotalCell(totals.tiffinTotal)}," +
                 "${formatTotalCell(totals.busTotal)},${formatTotalCell(totals.launchTotal)}," +
-                "${formatTotalCell(totals.extraTotal)},\" ${DateAndCurrencyUtils.formatInr(totals.grandTotal)} \""
+                "${formatTotalCell(totals.extraTotal)},,${formatTotalCell(totals.customTotal)}," +
+                "\" ${DateAndCurrencyUtils.formatInr(totals.grandTotal)} \""
         )
 
         file.writeText(sb.toString(), Charsets.UTF_8)
@@ -86,14 +95,15 @@ object MonthlyFileExporter {
     }
 
     /**
-     * Generates a polished, printable A4 portrait PDF working list / monthly expense report
-     * with user credentials, full day-by-day grid, totals row, and creator footer.
+     * Generates a printable A4 portrait PDF working list / monthly expense report
+     * with user credentials, full day-by-day grid including custom cost totals,
+     * and dedicated Custom Costs Breakdown page(s) listing every custom cost name & amount.
      */
     fun generateMonthlyPdf(
         context: Context,
         profile: UserProfile?,
         month: ExpenseMonth,
-        entries: List<ExpenseEntry>
+        entries: List<ExpenseEntryWithCustomCosts>
     ): File {
         val exportDir = File(context.cacheDir, PDF_CACHE_FOLDER)
         if (!exportDir.exists()) exportDir.mkdirs()
@@ -101,13 +111,10 @@ object MonthlyFileExporter {
 
         val pageWidth = 595 // A4 portrait points (72 dpi)
         val pageHeight = 842
-        val marginX = 24f
+        val marginX = 22f
         val tableWidth = pageWidth - marginX * 2f
 
         val pdfDocument = PdfDocument()
-        val pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, 1).create()
-        val page = pdfDocument.startPage(pageInfo)
-        val canvas = page.canvas
 
         val headerBgPaint = Paint().apply { color = Color.parseColor("#0D4A3E") }
         val tableHeaderPaint = Paint().apply { color = Color.parseColor("#185E50") }
@@ -120,12 +127,12 @@ object MonthlyFileExporter {
         }
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            textSize = 16f
+            textSize = 15.5f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
         val subtitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#D1F0E4")
-            textSize = 9.5f
+            textSize = 9.2f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
         }
         val goldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -136,28 +143,33 @@ object MonthlyFileExporter {
         }
         val colHeaderTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            textSize = 8.2f
+            textSize = 7.8f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
         val cellTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#141D1A")
-            textSize = 7.8f
+            textSize = 7.5f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+        }
+        val cellBoldTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#141D1A")
+            textSize = 8.4f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
         val cellNumPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#141D1A")
-            textSize = 7.8f
+            textSize = 7.5f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
             textAlign = Paint.Align.RIGHT
         }
         val totalTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#062922")
-            textSize = 8.5f
+            textSize = 8.2f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
         val totalNumPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#062922")
-            textSize = 8.3f
+            textSize = 7.8f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             textAlign = Paint.Align.RIGHT
         }
@@ -168,12 +180,16 @@ object MonthlyFileExporter {
         }
 
         val totals = MonthTotals.fromEntries(entries)
-        val entryByDay = entries.associateBy { it.dayOfMonth.toInt() }
+        val entryByDay = entries.associateBy { it.entry.dayOfMonth.toInt() }
         val yearInt = month.year.toInt()
         val monthInt = month.month.toInt()
         val totalDays = month.daysInMonth.toInt()
 
-        // Top Header Banner
+        // --- PAGE 1: Full Monthly Day-by-Day Table ---
+        var pageNumber = 1
+        val page1 = pdfDocument.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create())
+        val canvas = page1.canvas
+
         canvas.drawRoundRect(marginX, 20f, pageWidth - marginX, 86f, 8f, 8f, headerBgPaint)
         canvas.drawText("YOUR EXPENSES — MONTHLY SHEET", marginX + 14f, 41f, titlePaint)
         val monthTitle = "${month.monthName} $yearInt  •  $totalDays Days  •  ${totals.loggedDaysCount} Logged Days"
@@ -185,13 +201,14 @@ object MonthlyFileExporter {
             append(profile?.mobileNumber?.ifBlank { "—" } ?: "—")
         }
         canvas.drawText(ownerLine, marginX + 14f, 73f, subtitlePaint)
-        canvas.drawText("TOTAL", pageWidth - marginX - 14f, 43f, subtitlePaint.apply { textAlign = Paint.Align.RIGHT })
+        subtitlePaint.textAlign = Paint.Align.RIGHT
+        canvas.drawText("TOTAL", pageWidth - marginX - 14f, 43f, subtitlePaint)
         subtitlePaint.textAlign = Paint.Align.LEFT
         canvas.drawText(DateAndCurrencyUtils.formatInr(totals.grandTotal), pageWidth - marginX - 14f, 65f, goldPaint)
 
-        // Column definitions (total = 547pt)
-        val colWidths = floatArrayOf(137f, 46f, 46f, 46f, 46f, 46f, 52f, 48f, 80f)
-        val headers = listOf("Date", "Auto", "Train", "Metro", "Tiffin", "Bus", "Launch", "Extra", "Total")
+        // Column definitions (sum = 551pt = 595 - 44)
+        val colWidths = floatArrayOf(125f, 42f, 42f, 42f, 42f, 42f, 46f, 42f, 52f, 76f)
+        val headers = listOf("Date", "Auto", "Train", "Metro", "Tiffin", "Bus", "Launch", "Extra", "Custom", "Total")
 
         var y = 98f
         val headerHeight = 20f
@@ -201,10 +218,10 @@ object MonthlyFileExporter {
         for (i in headers.indices) {
             if (i == 0) {
                 colHeaderTextPaint.textAlign = Paint.Align.LEFT
-                canvas.drawText(headers[i], x + 6f, y + 13f, colHeaderTextPaint)
+                canvas.drawText(headers[i], x + 5f, y + 13f, colHeaderTextPaint)
             } else {
                 colHeaderTextPaint.textAlign = Paint.Align.RIGHT
-                canvas.drawText(headers[i], x + colWidths[i] - 5f, y + 13f, colHeaderTextPaint)
+                canvas.drawText(headers[i], x + colWidths[i] - 4f, y + 13f, colHeaderTextPaint)
             }
             x += colWidths[i]
         }
@@ -217,24 +234,24 @@ object MonthlyFileExporter {
             }
             canvas.drawRect(marginX, y, marginX + tableWidth, y + rowHeight, gridLinePaint)
 
-            val entry = entryByDay[day]
-            val dateStr = DateAndCurrencyUtils.formatExcelDate(yearInt, monthInt, day)
+            val item = entryByDay[day]
+            val dateStr = DateAndCurrencyUtils.formatShortDate(yearInt, monthInt, day) + ", $yearInt"
             val baseline = y + 13.5f
             var cx = marginX
 
-            // Date cell
             canvas.drawText(dateStr, cx + 5f, baseline, cellTextPaint)
             cx += colWidths[0]
 
-            val values = if (entry == null) {
-                listOf("", "", "", "", "", "", "", "₹ -")
+            val values = if (item == null) {
+                listOf("", "", "", "", "", "", "", "", "₹ -")
             } else {
+                val entry = item.entry
                 val launchCell = when {
-                    entry.launchTag.isNotBlank() && entry.launchAmount <= 0.005 -> entry.launchTag.take(8)
+                    entry.launchTag.isNotBlank() && entry.launchAmount <= 0.005 -> entry.launchTag.take(7)
                     entry.launchTag.isNotBlank() -> "${entry.launchTag.take(4)} ${DateAndCurrencyUtils.formatAmountRaw(entry.launchAmount)}"
                     else -> DateAndCurrencyUtils.formatAmountRaw(entry.launchAmount)
                 }
-                val rowSum = entry.computedTotal()
+                val rowSum = item.computedTotal()
                 listOf(
                     DateAndCurrencyUtils.formatAmountRaw(entry.autoAmount),
                     DateAndCurrencyUtils.formatAmountRaw(entry.trainAmount),
@@ -243,6 +260,7 @@ object MonthlyFileExporter {
                     DateAndCurrencyUtils.formatAmountRaw(entry.busAmount),
                     launchCell,
                     DateAndCurrencyUtils.formatAmountRaw(entry.extraAmount),
+                    DateAndCurrencyUtils.formatAmountRaw(item.customCostsTotal),
                     if (rowSum <= 0.005) "₹ -" else DateAndCurrencyUtils.formatInr(rowSum)
                 )
             }
@@ -250,7 +268,7 @@ object MonthlyFileExporter {
             for (idx in values.indices) {
                 val width = colWidths[idx + 1]
                 canvas.drawLine(cx, y, cx, y + rowHeight, gridLinePaint)
-                canvas.drawText(values[idx], cx + width - 5f, baseline, cellNumPaint)
+                canvas.drawText(values[idx], cx + width - 4f, baseline, cellNumPaint)
                 cx += width
             }
             y += rowHeight
@@ -262,7 +280,7 @@ object MonthlyFileExporter {
         canvas.drawRect(marginX, y, marginX + tableWidth, y + totalHeight, gridLinePaint)
         val totalBaseline = y + 15.5f
         var tx = marginX
-        canvas.drawText("TOTAL", tx + 6f, totalBaseline, totalTextPaint)
+        canvas.drawText("TOTAL", tx + 5f, totalBaseline, totalTextPaint)
         tx += colWidths[0]
 
         val totalCells = listOf(
@@ -273,27 +291,129 @@ object MonthlyFileExporter {
             formatTotalCell(totals.busTotal),
             formatTotalCell(totals.launchTotal),
             formatTotalCell(totals.extraTotal),
+            formatTotalCell(totals.customTotal),
             DateAndCurrencyUtils.formatInr(totals.grandTotal)
         )
         for (idx in totalCells.indices) {
             val width = colWidths[idx + 1]
             canvas.drawLine(tx, y, tx, y + totalHeight, gridLinePaint)
-            canvas.drawText(totalCells[idx], tx + width - 5f, totalBaseline, totalNumPaint)
+            canvas.drawText(totalCells[idx], tx + width - 4f, totalBaseline, totalNumPaint)
             tx += width
         }
 
-        // Footer attribution
-        val footerY = pageHeight - 16f
-        canvas.drawText("Created by Soumajit Maity  •  Mobile: 7585081578", marginX, footerY, footerPaint)
-        footerPaint.textAlign = Paint.Align.RIGHT
-        canvas.drawText("File: ${month.fileName}", pageWidth - marginX, footerY, footerPaint)
+        drawPdfFooter(canvas, marginX, pageWidth, pageHeight, month.fileName, footerPaint)
+        pdfDocument.finishPage(page1)
 
-        pdfDocument.finishPage(page)
+        // --- ADDITIONAL PAGE(S): Custom Costs Breakdown (if any custom costs exist) ---
+        val daysWithCustomCosts = entries
+            .filter { it.customCosts.isNotEmpty() }
+            .sortedBy { it.entry.dayOfMonth }
+
+        if (daysWithCustomCosts.isNotEmpty()) {
+            val flatRows = mutableListOf<Triple<String, String, Double>>()
+            for (item in daysWithCustomCosts) {
+                val dateLabel = DateAndCurrencyUtils.formatCardDate(yearInt, monthInt, item.entry.dayOfMonth.toInt())
+                for (cost in item.sortedCustomCosts) {
+                    flatRows.add(Triple(dateLabel, cost.name, cost.amount))
+                }
+            }
+
+            val customColWidths = floatArrayOf(130f, 321f, 100f)
+            val customRowHeight = 21f
+            val maxY = pageHeight - 62f
+
+            var rowIndex = 0
+            while (rowIndex < flatRows.size) {
+                pageNumber++
+                val cPage = pdfDocument.startPage(
+                    PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create()
+                )
+                val cCanvas = cPage.canvas
+
+                cCanvas.drawRoundRect(marginX, 20f, pageWidth - marginX, 74f, 8f, 8f, headerBgPaint)
+                cCanvas.drawText("CUSTOM COSTS BREAKDOWN", marginX + 14f, 42f, titlePaint)
+                cCanvas.drawText(
+                    "${month.monthName} $yearInt  •  ${flatRows.size} Custom Cost Items",
+                    marginX + 14f,
+                    59f,
+                    subtitlePaint
+                )
+                cCanvas.drawText(
+                    DateAndCurrencyUtils.formatInr(totals.customTotal),
+                    pageWidth - marginX - 14f,
+                    56f,
+                    goldPaint
+                )
+
+                var cy = 88f
+                cCanvas.drawRect(marginX, cy, marginX + tableWidth, cy + 20f, tableHeaderPaint)
+                colHeaderTextPaint.textAlign = Paint.Align.LEFT
+                cCanvas.drawText("Date", marginX + 6f, cy + 13f, colHeaderTextPaint)
+                cCanvas.drawText("Custom Cost Name", marginX + customColWidths[0] + 6f, cy + 13f, colHeaderTextPaint)
+                colHeaderTextPaint.textAlign = Paint.Align.RIGHT
+                cCanvas.drawText("Amount", marginX + tableWidth - 6f, cy + 13f, colHeaderTextPaint)
+                cy += 20f
+
+                var localRow = 0
+                while (rowIndex < flatRows.size && cy + customRowHeight <= maxY) {
+                    val (dateLabel, costName, costAmount) = flatRows[rowIndex]
+                    if (localRow % 2 == 1) {
+                        cCanvas.drawRect(marginX, cy, marginX + tableWidth, cy + customRowHeight, zebraRowPaint)
+                    }
+                    cCanvas.drawRect(marginX, cy, marginX + tableWidth, cy + customRowHeight, gridLinePaint)
+
+                    val base = cy + 14f
+                    cCanvas.drawText(dateLabel, marginX + 6f, base, cellBoldTextPaint)
+                    cCanvas.drawLine(marginX + customColWidths[0], cy, marginX + customColWidths[0], cy + customRowHeight, gridLinePaint)
+                    cCanvas.drawText(costName.take(58), marginX + customColWidths[0] + 6f, base, cellTextPaint)
+                    val amtColX = marginX + customColWidths[0] + customColWidths[1]
+                    cCanvas.drawLine(amtColX, cy, amtColX, cy + customRowHeight, gridLinePaint)
+                    cCanvas.drawText(DateAndCurrencyUtils.formatInr(costAmount), marginX + tableWidth - 6f, base, cellNumPaint)
+
+                    cy += customRowHeight
+                    rowIndex++
+                    localRow++
+                }
+
+                // Draw Custom Costs Total row on the final page
+                if (rowIndex == flatRows.size) {
+                    cCanvas.drawRect(marginX, cy, marginX + tableWidth, cy + 24f, totalRowPaint)
+                    cCanvas.drawRect(marginX, cy, marginX + tableWidth, cy + 24f, gridLinePaint)
+                    cCanvas.drawText("TOTAL CUSTOM COSTS", marginX + 6f, cy + 15.5f, totalTextPaint)
+                    cCanvas.drawText(
+                        DateAndCurrencyUtils.formatInr(totals.customTotal),
+                        marginX + tableWidth - 6f,
+                        cy + 15.5f,
+                        totalNumPaint
+                    )
+                }
+
+                drawPdfFooter(cCanvas, marginX, pageWidth, pageHeight, "${month.fileName} (Page $pageNumber)", footerPaint)
+                pdfDocument.finishPage(cPage)
+            }
+        }
+
         FileOutputStream(pdfFile).use { out ->
             pdfDocument.writeTo(out)
         }
         pdfDocument.close()
         return pdfFile
+    }
+
+    private fun drawPdfFooter(
+        canvas: android.graphics.Canvas,
+        marginX: Float,
+        pageWidth: Int,
+        pageHeight: Int,
+        rightText: String,
+        footerPaint: Paint
+    ) {
+        val footerY = pageHeight - 16f
+        footerPaint.textAlign = Paint.Align.LEFT
+        canvas.drawText("Created by Soumajit Maity  •  Mobile: 7585081578", marginX, footerY, footerPaint)
+        footerPaint.textAlign = Paint.Align.RIGHT
+        canvas.drawText("File: $rightText", pageWidth - marginX, footerY, footerPaint)
+        footerPaint.textAlign = Paint.Align.LEFT
     }
 
     fun shareFile(context: Context, file: File, mimeType: String, chooserTitle: String) {

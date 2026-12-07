@@ -2,8 +2,10 @@ package com.example
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
@@ -23,6 +25,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.data.DateAndCurrencyUtils
 import com.example.data.ExpenseRepository
 import com.example.data.UiState
 import com.example.ui.screens.DashboardScreen
@@ -67,10 +70,31 @@ fun YourExpensesRoot() {
 
     val profileState by viewModel.profileState.collectAsStateWithLifecycle()
     val monthsState by viewModel.monthsState.collectAsStateWithLifecycle()
+    val monthTotals by viewModel.monthTotalsState.collectAsStateWithLifecycle()
     val selectedMonthId by viewModel.selectedMonthId.collectAsStateWithLifecycle()
     val entriesState by viewModel.selectedMonthEntriesState.collectAsStateWithLifecycle()
+    val storageInfo by viewModel.storageInfo.collectAsStateWithLifecycle()
     val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
+    val isBackupBusy by viewModel.isBackupBusy.collectAsStateWithLifecycle()
+    val isClearingStorage by viewModel.isClearingStorage.collectAsStateWithLifecycle()
+    val pendingRestoreBackup by viewModel.pendingRestoreBackup.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+
+    val createBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.createBackupToUri(uri)
+        }
+    }
+
+    val restoreBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.prepareRestoreFromUri(uri)
+        }
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.userMessages.collect { message ->
@@ -131,7 +155,12 @@ fun YourExpensesRoot() {
                     DashboardScreen(
                         profile = userProfile,
                         monthsState = monthsState,
+                        monthTotals = monthTotals,
+                        storageInfo = storageInfo,
                         isSaving = isSaving,
+                        isBackupBusy = isBackupBusy,
+                        isClearingStorage = isClearingStorage,
+                        pendingRestoreBackup = pendingRestoreBackup,
                         snackbarHostState = snackbarHostState,
                         onEditProfile = { name, mobile ->
                             viewModel.saveProfile(name, mobile)
@@ -144,6 +173,24 @@ fun YourExpensesRoot() {
                         },
                         onDeleteMonth = { month ->
                             viewModel.deleteMonth(month)
+                        },
+                        onCreateBackup = {
+                            createBackupLauncher.launch(DateAndCurrencyUtils.buildBackupFileName())
+                        },
+                        onRestoreBackup = {
+                            restoreBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                        },
+                        onConfirmRestore = {
+                            viewModel.confirmRestoreBackup()
+                        },
+                        onCancelRestore = {
+                            viewModel.cancelPendingRestore()
+                        },
+                        onClearTempCache = {
+                            viewModel.clearTemporaryFilesAndCache()
+                        },
+                        onNotifyMessage = { msg ->
+                            viewModel.notifyMessage(msg)
                         }
                     )
                 }
