@@ -24,9 +24,14 @@ data class ValidatedBackup(
 object BackupRestoreManager {
 
     private const val APP_IDENTIFIER = "Your Expenses"
-    private const val CURRENT_BACKUP_VERSION = 1
+    private const val APP_VERSION = "1.1"
+    private const val CURRENT_BACKUP_VERSION = 2
     private const val MAX_BACKUP_SIZE_BYTES = 20 * 1024 * 1024 // 20 MB safety guard
 
+    /**
+     * Serializes a v1.1 JSON backup containing profile, months, entries (using lunchAmount,
+     * omitting legacy extraAmount/launchAmount/launchTag), and all customCosts.
+     */
     fun serializeBackup(
         profile: UserProfile?,
         months: List<ExpenseMonth>,
@@ -34,6 +39,7 @@ object BackupRestoreManager {
     ): String {
         val root = JSONObject()
         root.put("appName", APP_IDENTIFIER)
+        root.put("appVersion", APP_VERSION)
         root.put("backupVersion", CURRENT_BACKUP_VERSION)
         root.put("exportedAt", System.currentTimeMillis())
 
@@ -79,14 +85,12 @@ object BackupRestoreManager {
                             put("metroAmount", e.metroAmount)
                             put("tiffinAmount", e.tiffinAmount)
                             put("busAmount", e.busAmount)
-                            put("launchAmount", e.launchAmount)
-                            put("launchTag", e.launchTag)
-                            put("extraAmount", e.extraAmount)
+                            put("lunchAmount", e.lunchAmount)
+                            put("customCosts", customCostsArray)
                             put("note", e.note)
                             put("totalAmount", item.computedTotal())
                             put("createdAt", e.createdAt)
                             put("updatedAt", e.updatedAt)
-                            put("customCosts", customCostsArray)
                         }
                     )
                 }
@@ -111,6 +115,14 @@ object BackupRestoreManager {
         return root.toString(2)
     }
 
+    /**
+     * Parses and validates both v1.1 (backupVersion 2) and legacy v1.0 (backupVersion 1) backups:
+     * - Migrates legacy launchAmount -> lunchAmount
+     * - Converts non-zero legacy extraAmount into a CustomCost named "Extra" with deterministic ID
+     *   (never duplicating or overwriting existing custom costs)
+     * - Drops legacy launchTag ("Bank") without migrating it to Lunch or customCosts
+     * - Preserves original daily & monthly totals, profile, notes, IDs, and timestamps
+     */
     fun parseAndValidateBackup(jsonString: String): Result<ValidatedBackup> {
         return try {
             if (jsonString.isBlank()) {
@@ -233,13 +245,24 @@ object BackupRestoreManager {
                     val metro = readValidAmount(eObj, "metroAmount")
                     val tiffin = readValidAmount(eObj, "tiffinAmount")
                     val bus = readValidAmount(eObj, "busAmount")
-                    val launch = readValidAmount(eObj, "launchAmount")
-                    val extra = readValidAmount(eObj, "extraAmount")
-                    val launchTag = eObj.optString("launchTag", "").trim().take(30)
+                    // Support v1.1 lunchAmount or migrate legacy v1.0 launchAmount
+                    val lunch = if (eObj.has("lunchAmount") && !eObj.isNull("lunchAmount")) {
+                        readValidAmount(eObj, "lunchAmount")
+                    } else {
+                        readValidAmount(eObj, "launchAmount")
+                    }
+                    // Legacy extraAmount (migrated to CustomCost named "Extra" if > 0)
+                    val legacyExtra = readValidAmount(eObj, "extraAmount")
+                    // Legacy launchTag ("Bank") is intentionally discarded in v1.1
                     val note = eObj.optString("note", "").trim().take(200)
-                    val entryId = "${monthId}_${DateAndCurrencyUtils.dayDocId(day)}"
+                    val entryId = eObj.optString("id", "").ifBlank {
+                        "${monthId}_${DateAndCurrencyUtils.dayDocId(day)}"
+                    }
+                    val entryCreatedAt = eObj.optLong("createdAt", now)
+                    val entryUpdatedAt = eObj.optLong("updatedAt", now)
 
                     val customArray = eObj.optJSONArray("customCosts") ?: JSONArray()
+                    val entryCustomCosts = mutableListOf<CustomCost>()
                     var customSum = 0.0
                     for (cIdx in 0 until customArray.length()) {
                         val cObj = customArray.getJSONObject(cIdx)
@@ -257,7 +280,7 @@ object BackupRestoreManager {
                             UUID.randomUUID().toString().also { seenCustomCostIds.add(it) }
                         }
                         customSum += costAmount
-                        customCosts.add(
+                        entryCustomCosts.add(
                             CustomCost(
                                 id = uniqueCostId,
                                 entryId = entryId,
@@ -265,12 +288,36 @@ object BackupRestoreManager {
                                 dayOfMonth = day.toLong(),
                                 name = costName,
                                 amount = costAmount,
-                                createdAt = cObj.optLong("createdAt", now + cIdx)
+                                createdAt = cObj.optLong("createdAt", entryCreatedAt + cIdx)
                             )
                         )
                     }
 
-                    val recomputedTotal = auto + train + metro + tiffin + bus + launch + extra + customSum
+                    // Migrate non-zero legacy extraAmount into an appended CustomCost named "Extra"
+                    // using a deterministic ID so re-importing never creates duplicates.
+                    if (legacyExtra > 0.00001) {
+                        val migratedExtraId = "migrated_extra_$entryId"
+                        val alreadyMigrated = entryCustomCosts.any { it.id == migratedExtraId }
+                        if (!alreadyMigrated && seenCustomCostIds.add(migratedExtraId)) {
+                            val migratedTimestamp = (entryCustomCosts.maxOfOrNull { it.createdAt } ?: entryUpdatedAt) + 1L
+                            entryCustomCosts.add(
+                                CustomCost(
+                                    id = migratedExtraId,
+                                    entryId = entryId,
+                                    monthId = monthId,
+                                    dayOfMonth = day.toLong(),
+                                    name = "Extra",
+                                    amount = legacyExtra,
+                                    createdAt = migratedTimestamp
+                                )
+                            )
+                            customSum += legacyExtra
+                        }
+                    }
+
+                    customCosts.addAll(entryCustomCosts)
+
+                    val recomputedTotal = auto + train + metro + tiffin + bus + lunch + customSum
                     entries.add(
                         ExpenseEntry(
                             id = entryId,
@@ -281,13 +328,11 @@ object BackupRestoreManager {
                             metroAmount = metro,
                             tiffinAmount = tiffin,
                             busAmount = bus,
-                            launchAmount = launch,
-                            launchTag = launchTag,
-                            extraAmount = extra,
+                            lunchAmount = lunch,
                             note = note,
                             totalAmount = recomputedTotal,
-                            createdAt = eObj.optLong("createdAt", now),
-                            updatedAt = eObj.optLong("updatedAt", now)
+                            createdAt = entryCreatedAt,
+                            updatedAt = entryUpdatedAt
                         )
                     )
                 }

@@ -44,12 +44,12 @@ object MonthlyFileExporter {
         val totals = MonthTotals.fromEntries(entries)
 
         val sb = StringBuilder()
-        sb.appendLine(",Date ,Auto ,Train,Metro,Tiffin,Bus,Launch,Extra,Custom Costs,Custom Total,Total")
+        sb.appendLine(",Date ,Auto ,Train,Metro,Tiffin,Bus,Lunch,Custom Costs,Custom Total,Total")
         for (day in 1..totalDays) {
             val dateText = DateAndCurrencyUtils.formatExcelDate(yearInt, monthInt, day)
             val item = entryByDay[day]
             if (item == null) {
-                sb.appendLine(",\"$dateText\",,,,,,,,,, ₹ - ")
+                sb.appendLine(",\"$dateText\",,,,,,,,, ₹ - ")
             } else {
                 val entry = item.entry
                 val autoStr = DateAndCurrencyUtils.formatAmountRaw(entry.autoAmount)
@@ -57,12 +57,7 @@ object MonthlyFileExporter {
                 val metroStr = DateAndCurrencyUtils.formatAmountRaw(entry.metroAmount)
                 val tiffinStr = DateAndCurrencyUtils.formatAmountRaw(entry.tiffinAmount)
                 val busStr = DateAndCurrencyUtils.formatAmountRaw(entry.busAmount)
-                val launchStr = when {
-                    entry.launchTag.isNotBlank() && entry.launchAmount <= 0.005 -> escapeCsv(entry.launchTag)
-                    entry.launchTag.isNotBlank() -> escapeCsv("${entry.launchTag} (${DateAndCurrencyUtils.formatAmountRaw(entry.launchAmount)})")
-                    else -> DateAndCurrencyUtils.formatAmountRaw(entry.launchAmount)
-                }
-                val extraStr = DateAndCurrencyUtils.formatAmountRaw(entry.extraAmount)
+                val lunchStr = DateAndCurrencyUtils.formatAmountRaw(entry.lunchAmount)
                 val customDetails = item.sortedCustomCosts.joinToString("; ") { cost ->
                     "${cost.name}: ${DateAndCurrencyUtils.formatAmountRaw(cost.amount).ifEmpty { "0" }}"
                 }
@@ -70,7 +65,7 @@ object MonthlyFileExporter {
                 val rowTotal = item.computedTotal()
                 val totalStr = if (rowTotal <= 0.005) " ₹ - " else "\" ${DateAndCurrencyUtils.formatInr(rowTotal)} \""
                 sb.appendLine(
-                    ",\"$dateText\",$autoStr,$trainStr,$metroStr,$tiffinStr,$busStr,$launchStr,$extraStr," +
+                    ",\"$dateText\",$autoStr,$trainStr,$metroStr,$tiffinStr,$busStr,$lunchStr," +
                         "${escapeCsv(customDetails)},$customTotalStr,$totalStr"
                 )
             }
@@ -78,8 +73,8 @@ object MonthlyFileExporter {
         sb.appendLine(
             ",TOTAL,${formatTotalCell(totals.autoTotal)},${formatTotalCell(totals.trainTotal)}," +
                 "${formatTotalCell(totals.metroTotal)},${formatTotalCell(totals.tiffinTotal)}," +
-                "${formatTotalCell(totals.busTotal)},${formatTotalCell(totals.launchTotal)}," +
-                "${formatTotalCell(totals.extraTotal)},,${formatTotalCell(totals.customTotal)}," +
+                "${formatTotalCell(totals.busTotal)},${formatTotalCell(totals.lunchTotal)}," +
+                ",${formatTotalCell(totals.customTotal)}," +
                 "\" ${DateAndCurrencyUtils.formatInr(totals.grandTotal)} \""
         )
 
@@ -213,8 +208,8 @@ object MonthlyFileExporter {
             canvas.drawText(DateAndCurrencyUtils.formatInr(totals.grandTotal), pageWidth - marginX - 14f, 65f, goldPaint)
 
             // Column definitions (sum = 551pt = 595 - 44)
-            val colWidths = floatArrayOf(125f, 42f, 42f, 42f, 42f, 42f, 46f, 42f, 52f, 76f)
-            val headers = listOf("Date", "Auto", "Train", "Metro", "Tiffin", "Bus", "Launch", "Extra", "Custom", "Total")
+            val colWidths = floatArrayOf(133f, 47f, 47f, 47f, 47f, 47f, 51f, 54f, 78f)
+            val headers = listOf("Date", "Auto", "Train", "Metro", "Tiffin", "Bus", "Lunch", "Custom", "Total")
 
             var y = 98f
             val headerHeight = 20f
@@ -249,14 +244,9 @@ object MonthlyFileExporter {
                 cx += colWidths[0]
 
                 val values = if (item == null) {
-                    listOf("", "", "", "", "", "", "", "", "₹ -")
+                    listOf("", "", "", "", "", "", "", "₹ -")
                 } else {
                     val entry = item.entry
-                    val launchCell = when {
-                        entry.launchTag.isNotBlank() && entry.launchAmount <= 0.005 -> entry.launchTag.take(7)
-                        entry.launchTag.isNotBlank() -> "${entry.launchTag.take(4)} ${DateAndCurrencyUtils.formatAmountRaw(entry.launchAmount)}"
-                        else -> DateAndCurrencyUtils.formatAmountRaw(entry.launchAmount)
-                    }
                     val rowSum = item.computedTotal()
                     listOf(
                         DateAndCurrencyUtils.formatAmountRaw(entry.autoAmount),
@@ -264,8 +254,7 @@ object MonthlyFileExporter {
                         DateAndCurrencyUtils.formatAmountRaw(entry.metroAmount),
                         DateAndCurrencyUtils.formatAmountRaw(entry.tiffinAmount),
                         DateAndCurrencyUtils.formatAmountRaw(entry.busAmount),
-                        launchCell,
-                        DateAndCurrencyUtils.formatAmountRaw(entry.extraAmount),
+                        DateAndCurrencyUtils.formatAmountRaw(entry.lunchAmount),
                         DateAndCurrencyUtils.formatAmountRaw(item.customCostsTotal),
                         if (rowSum <= 0.005) "₹ -" else DateAndCurrencyUtils.formatInr(rowSum)
                     )
@@ -295,8 +284,7 @@ object MonthlyFileExporter {
                 formatTotalCell(totals.metroTotal),
                 formatTotalCell(totals.tiffinTotal),
                 formatTotalCell(totals.busTotal),
-                formatTotalCell(totals.launchTotal),
-                formatTotalCell(totals.extraTotal),
+                formatTotalCell(totals.lunchTotal),
                 formatTotalCell(totals.customTotal),
                 DateAndCurrencyUtils.formatInr(totals.grandTotal)
             )

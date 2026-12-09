@@ -134,7 +134,7 @@ fun DashboardScreen(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            // 1. App Header: Your Expenses, Current Month and Year, Edit Profile option
+            // 1. App Header: Your Expenses, Saved User Name, Edit Profile option
             TopAppBar(
                 title = {
                     Column {
@@ -144,11 +144,13 @@ fun DashboardScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "${todayInfo.monthName} ${todayInfo.year}",
-                            style = MaterialTheme.typography.bodySmall,
+                            text = profile.fullName,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("dashboard_header_user_name")
                         )
                     }
                 },

@@ -30,7 +30,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -90,9 +89,7 @@ fun ExpenseEntryDialog(
     var metroText by remember { mutableStateOf("") }
     var tiffinText by remember { mutableStateOf("") }
     var busText by remember { mutableStateOf("") }
-    var launchText by remember { mutableStateOf("") }
-    var isBankLaunch by remember { mutableStateOf(false) }
-    var extraText by remember { mutableStateOf("") }
+    var lunchText by remember { mutableStateOf("") }
     var customCosts by remember { mutableStateOf<List<CustomCostDraft>>(emptyList()) }
     var noteText by remember { mutableStateOf("") }
 
@@ -111,9 +108,7 @@ fun ExpenseEntryDialog(
             metroText = DateAndCurrencyUtils.formatAmountRaw(e.metroAmount)
             tiffinText = DateAndCurrencyUtils.formatAmountRaw(e.tiffinAmount)
             busText = DateAndCurrencyUtils.formatAmountRaw(e.busAmount)
-            launchText = DateAndCurrencyUtils.formatAmountRaw(e.launchAmount)
-            isBankLaunch = e.launchTag.equals("Bank", ignoreCase = true)
-            extraText = DateAndCurrencyUtils.formatAmountRaw(e.extraAmount)
+            lunchText = DateAndCurrencyUtils.formatAmountRaw(e.lunchAmount)
             customCosts = existingItemForDay.sortedCustomCosts.map { c ->
                 CustomCostDraft(
                     id = c.id,
@@ -129,9 +124,7 @@ fun ExpenseEntryDialog(
             metroText = ""
             tiffinText = ""
             busText = ""
-            launchText = ""
-            isBankLaunch = false
-            extraText = ""
+            lunchText = ""
             customCosts = emptyList()
             noteText = ""
         }
@@ -142,10 +135,9 @@ fun ExpenseEntryDialog(
     val metroVal = parseAmount(metroText)
     val tiffinVal = parseAmount(tiffinText)
     val busVal = parseAmount(busText)
-    val launchVal = if (isBankLaunch) 0.0 else parseAmount(launchText)
-    val extraVal = parseAmount(extraText)
+    val lunchVal = parseAmount(lunchText)
     val customTotal = customCosts.sumOf { it.amount }
-    val liveTotal = autoVal + trainVal + metroVal + tiffinVal + busVal + launchVal + extraVal + customTotal
+    val liveTotal = autoVal + trainVal + metroVal + tiffinVal + busVal + lunchVal + customTotal
 
     Dialog(
         onDismissRequest = { if (!isSaving) onDismiss() },
@@ -326,54 +318,11 @@ fun ExpenseEntryDialog(
                             modifier = Modifier.weight(1f)
                         )
                         AmountField(
-                            value = extraText,
-                            onValueChange = { extraText = sanitizeDecimal(it) },
-                            label = stringResource(R.string.label_extra),
-                            testTag = "input_extra",
+                            value = lunchText,
+                            onValueChange = { lunchText = sanitizeDecimal(it) },
+                            label = stringResource(R.string.label_lunch),
+                            testTag = "input_lunch",
                             modifier = Modifier.weight(1f)
-                        )
-                    }
-
-                    // Launch + Quick "Bank" Chip
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AmountField(
-                            value = if (isBankLaunch) "" else launchText,
-                            onValueChange = {
-                                isBankLaunch = false
-                                launchText = sanitizeDecimal(it)
-                            },
-                            label = stringResource(R.string.label_launch),
-                            enabled = !isBankLaunch,
-                            placeholder = if (isBankLaunch) "Bank" else "0",
-                            testTag = "input_launch",
-                            modifier = Modifier.weight(1.2f)
-                        )
-                        FilterChip(
-                            selected = isBankLaunch,
-                            onClick = {
-                                isBankLaunch = !isBankLaunch
-                                if (isBankLaunch) launchText = ""
-                            },
-                            label = {
-                                Text(
-                                    text = stringResource(R.string.label_launch_bank_chip),
-                                    style = MaterialTheme.typography.labelMedium
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = AppIcons.Bank,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            },
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("chip_launch_bank")
                         )
                     }
 
@@ -610,9 +559,7 @@ fun ExpenseEntryDialog(
                                 metroAmount = metroVal,
                                 tiffinAmount = tiffinVal,
                                 busAmount = busVal,
-                                launchAmount = launchVal,
-                                launchTag = if (isBankLaunch) "Bank" else "",
-                                extraAmount = extraVal,
+                                lunchAmount = lunchVal,
                                 customCosts = customCosts,
                                 note = noteText.trim()
                             )

@@ -38,9 +38,6 @@ interface ExpensesDao {
     @Query("DELETE FROM expense_months WHERE id = :monthId")
     suspend fun deleteMonthById(monthId: String)
 
-    @Query("DELETE FROM expense_months")
-    suspend fun deleteAllMonths()
-
     // --- Monthly Totals for Dashboard Overview ---
     @Query(
         """
@@ -49,7 +46,7 @@ interface ExpensesDao {
             COALESCE(
                 SUM(
                     e.autoAmount + e.trainAmount + e.metroAmount + e.tiffinAmount +
-                    e.busAmount + e.launchAmount + e.extraAmount +
+                    e.busAmount + e.lunchAmount +
                     COALESCE((SELECT SUM(c.amount) FROM custom_costs c WHERE c.entryId = e.id), 0.0)
                 ),
                 0.0
@@ -79,9 +76,6 @@ interface ExpensesDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertEntry(entry: ExpenseEntry)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertEntries(entries: List<ExpenseEntry>)
-
     @Query("DELETE FROM expense_entries WHERE monthId = :monthId AND dayOfMonth = :dayOfMonth")
     suspend fun deleteEntry(monthId: String, dayOfMonth: Long)
 
@@ -101,25 +95,26 @@ interface ExpensesDao {
         }
     }
 
+    /**
+     * Atomically restores validated backup records without deleting unrelated existing
+     * months or creating duplicate custom costs when importing the same backup again.
+     */
     @Transaction
-    suspend fun replaceAllDataAtomically(
+    suspend fun restoreBackupAtomically(
         profile: UserProfile?,
         months: List<ExpenseMonth>,
         entries: List<ExpenseEntry>,
         customCosts: List<CustomCost>
     ) {
-        deleteAllMonths() // Cascades to expense_entries and custom_costs
         if (profile != null) {
             upsertProfile(profile)
         }
         if (months.isNotEmpty()) {
             upsertMonths(months)
         }
-        if (entries.isNotEmpty()) {
-            upsertEntries(entries)
-        }
-        if (customCosts.isNotEmpty()) {
-            upsertCustomCosts(customCosts)
+        val costsByEntry = customCosts.groupBy { it.entryId }
+        for (entry in entries) {
+            upsertEntryWithCustomCosts(entry, costsByEntry[entry.id].orEmpty())
         }
     }
 }

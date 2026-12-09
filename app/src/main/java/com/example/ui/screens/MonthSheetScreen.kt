@@ -367,8 +367,7 @@ private fun MonthTotalsSummaryCard(
             "Metro" to totals.metroTotal,
             "Tiffin" to totals.tiffinTotal,
             "Bus" to totals.busTotal,
-            "Launch" to totals.launchTotal,
-            "Extra" to totals.extraTotal,
+            "Lunch" to totals.lunchTotal,
             "Custom" to totals.customTotal
         )
     }
@@ -517,7 +516,7 @@ private fun DayExpenseCard(
     val entry = item?.entry
     val customCosts = item?.sortedCustomCosts.orEmpty()
     val total = item?.computedTotal() ?: 0.0
-    val hasData = item != null && (total > 0.0 || entry?.launchTag?.isNotBlank() == true || entry?.note?.isNotBlank() == true || customCosts.isNotEmpty())
+    val hasData = item != null && (total > 0.0 || entry?.note?.isNotBlank() == true || customCosts.isNotEmpty())
 
     Card(
         modifier = Modifier
@@ -652,12 +651,7 @@ private fun DayExpenseCard(
                     if (entry.metroAmount > 0.0) add("Metro: ₹${DateAndCurrencyUtils.formatAmountRaw(entry.metroAmount)}")
                     if (entry.tiffinAmount > 0.0) add("Tiffin: ₹${DateAndCurrencyUtils.formatAmountRaw(entry.tiffinAmount)}")
                     if (entry.busAmount > 0.0) add("Bus: ₹${DateAndCurrencyUtils.formatAmountRaw(entry.busAmount)}")
-                    if (entry.launchTag.isNotBlank() && entry.launchAmount <= 0.0) {
-                        add("Launch: ${entry.launchTag}")
-                    } else if (entry.launchAmount > 0.0) {
-                        add("Launch: ₹${DateAndCurrencyUtils.formatAmountRaw(entry.launchAmount)}")
-                    }
-                    if (entry.extraAmount > 0.0) add("Extra: ₹${DateAndCurrencyUtils.formatAmountRaw(entry.extraAmount)}")
+                    if (entry.lunchAmount > 0.0) add("Lunch: ₹${DateAndCurrencyUtils.formatAmountRaw(entry.lunchAmount)}")
                 }
 
                 if (badges.isNotEmpty()) {

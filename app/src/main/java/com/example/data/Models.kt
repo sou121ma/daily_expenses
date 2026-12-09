@@ -61,16 +61,14 @@ data class ExpenseEntry(
     val metroAmount: Double = 0.0,
     val tiffinAmount: Double = 0.0,
     val busAmount: Double = 0.0,
-    val launchAmount: Double = 0.0,
-    val launchTag: String = "",
-    val extraAmount: Double = 0.0,
+    val lunchAmount: Double = 0.0,
     val note: String = "",
     val totalAmount: Double = 0.0,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 ) {
     fun baseCategoriesTotal(): Double =
-        autoAmount + trainAmount + metroAmount + tiffinAmount + busAmount + launchAmount + extraAmount
+        autoAmount + trainAmount + metroAmount + tiffinAmount + busAmount + lunchAmount
 }
 
 @Keep
@@ -131,9 +129,7 @@ data class ExpenseEntryInput(
     val metroAmount: Double,
     val tiffinAmount: Double,
     val busAmount: Double,
-    val launchAmount: Double,
-    val launchTag: String,
-    val extraAmount: Double,
+    val lunchAmount: Double,
     val customCosts: List<CustomCostDraft> = emptyList(),
     val note: String
 ) {
@@ -141,7 +137,7 @@ data class ExpenseEntryInput(
         get() = customCosts.sumOf { it.amount }
 
     val totalAmount: Double
-        get() = autoAmount + trainAmount + metroAmount + tiffinAmount + busAmount + launchAmount + extraAmount + customCostsTotal
+        get() = autoAmount + trainAmount + metroAmount + tiffinAmount + busAmount + lunchAmount + customCostsTotal
 }
 
 @Keep
@@ -156,8 +152,7 @@ data class MonthTotals(
     val metroTotal: Double = 0.0,
     val tiffinTotal: Double = 0.0,
     val busTotal: Double = 0.0,
-    val launchTotal: Double = 0.0,
-    val extraTotal: Double = 0.0,
+    val lunchTotal: Double = 0.0,
     val customTotal: Double = 0.0,
     val grandTotal: Double = 0.0,
     val loggedDaysCount: Int = 0
@@ -169,8 +164,7 @@ data class MonthTotals(
             var metro = 0.0
             var tiffin = 0.0
             var bus = 0.0
-            var launch = 0.0
-            var extra = 0.0
+            var lunch = 0.0
             var custom = 0.0
             var grand = 0.0
             var count = 0
@@ -183,11 +177,10 @@ data class MonthTotals(
                 metro += e.metroAmount
                 tiffin += e.tiffinAmount
                 bus += e.busAmount
-                launch += e.launchAmount
-                extra += e.extraAmount
+                lunch += e.lunchAmount
                 custom += cSum
                 grand += rowSum
-                if (rowSum > 0.0 || e.launchTag.isNotBlank() || e.note.isNotBlank() || item.customCosts.isNotEmpty()) {
+                if (rowSum > 0.0 || e.note.isNotBlank() || item.customCosts.isNotEmpty()) {
                     count++
                 }
             }
@@ -197,8 +190,7 @@ data class MonthTotals(
                 metroTotal = metro,
                 tiffinTotal = tiffin,
                 busTotal = bus,
-                launchTotal = launch,
-                extraTotal = extra,
+                lunchTotal = lunch,
                 customTotal = custom,
                 grandTotal = grand,
                 loggedDaysCount = count

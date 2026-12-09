@@ -136,8 +136,7 @@ class ExpenseRepository(
             validateAmount(input.metroAmount, "Metro")
             validateAmount(input.tiffinAmount, "Tiffin")
             validateAmount(input.busAmount, "Bus")
-            validateAmount(input.launchAmount, "Launch")
-            validateAmount(input.extraAmount, "Extra")
+            validateAmount(input.lunchAmount, "Lunch")
 
             val validatedCustomDrafts = input.customCosts.mapIndexed { idx, cost ->
                 val cleanName = cost.name.trim()
@@ -152,12 +151,10 @@ class ExpenseRepository(
                 )
             }
 
-            val trimmedTag = input.launchTag.trim().take(30)
             val trimmedNote = input.note.trim().take(200)
             val customSum = validatedCustomDrafts.sumOf { it.amount }
             val total = input.autoAmount + input.trainAmount + input.metroAmount +
-                input.tiffinAmount + input.busAmount + input.launchAmount +
-                input.extraAmount + customSum
+                input.tiffinAmount + input.busAmount + input.lunchAmount + customSum
             require(!total.isNaN() && !total.isInfinite() && total >= 0.0) {
                 "Total amount is invalid."
             }
@@ -174,9 +171,7 @@ class ExpenseRepository(
                 metroAmount = input.metroAmount,
                 tiffinAmount = input.tiffinAmount,
                 busAmount = input.busAmount,
-                launchAmount = input.launchAmount,
-                launchTag = trimmedTag,
-                extraAmount = input.extraAmount,
+                lunchAmount = input.lunchAmount,
                 note = trimmedNote,
                 totalAmount = total,
                 createdAt = existing?.createdAt ?: now,
@@ -236,22 +231,18 @@ class ExpenseRepository(
         appContext: Context
     ): Result<Unit> {
         return try {
-            val oldMonths = dao.getMonthsOnce()
-            dao.replaceAllDataAtomically(
+            dao.restoreBackupAtomically(
                 profile = backup.profile,
                 months = backup.months,
                 entries = backup.entries,
                 customCosts = backup.customCosts
             )
-            // Keep local YourExpenses CSV folder in sync with restored data
+            // Keep local YourExpenses CSV folder in sync with all stored months
             withContext(Dispatchers.IO) {
-                val restoredMonthIds = backup.months.map { it.id }.toSet()
-                oldMonths.filter { it.id !in restoredMonthIds }.forEach { removed ->
-                    MonthlyFileExporter.deleteMonthlyCsvFile(appContext, removed.fileName)
-                }
+                val allMonths = dao.getMonthsOnce()
                 val entriesWithCostsByMonth = dao.getAllEntriesWithCustomCostsOnce()
                     .groupBy { it.entry.monthId }
-                backup.months.forEach { month ->
+                allMonths.forEach { month ->
                     MonthlyFileExporter.writeMonthlyCsvFile(
                         context = appContext,
                         month = month,

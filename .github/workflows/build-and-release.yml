@@ -122,7 +122,7 @@ jobs:
           elif [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             TAG="${GITHUB_REF#refs/tags/}"
           else
-            TAG="v1.0.${GITHUB_RUN_NUMBER}"
+            TAG="v1.1.${GITHUB_RUN_NUMBER}"
           fi
           mkdir -p release-artifacts
           APK_SOURCE="app/build/outputs/apk/release/app-release.apk"
