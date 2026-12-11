@@ -1,0 +1,329 @@
+{
+  "appName": "Your Expenses",
+  "appVersion": "1.1",
+  "backupVersion": 2,
+  "exportedAt": 1765353600000,
+  "profile": {
+    "fullName": "Soumajit Maity",
+    "mobileNumber": "7585081578",
+    "createdAt": 1759276800000,
+    "updatedAt": 1765353600000
+  },
+  "months": [
+    {
+      "id": "2026-12",
+      "year": 2026,
+      "month": 12,
+      "monthName": "December",
+      "daysInMonth": 31,
+      "fileName": "December_2026_Expenses.csv",
+      "createdAt": 1764547200000,
+      "updatedAt": 1765353600000,
+      "monthGrandTotal": 2014,
+      "entries": [
+        {
+          "id": "2026-12_01",
+          "dayOfMonth": 1,
+          "autoAmount": 40,
+          "trainAmount": 20,
+          "metroAmount": 30,
+          "tiffinAmount": 50,
+          "busAmount": 20,
+          "lunchAmount": 75,
+          "customCosts": [
+            {
+              "id": "cc-2026-12-01-1",
+              "name": "Medicine",
+              "amount": 65,
+              "createdAt": 1764580000000
+            }
+          ],
+          "note": "Regular office commute",
+          "totalAmount": 300,
+          "createdAt": 1764580000000,
+          "updatedAt": 1764580000000
+        },
+        {
+          "id": "2026-12_03",
+          "dayOfMonth": 3,
+          "autoAmount": 35,
+          "trainAmount": 20,
+          "metroAmount": 40,
+          "tiffinAmount": 45,
+          "busAmount": 15,
+          "lunchAmount": 80,
+          "customCosts": [
+            {
+              "id": "cc-2026-12-03-1",
+              "name": "Stationery",
+              "amount": 40,
+              "createdAt": 1764752800000
+            },
+            {
+              "id": "cc-2026-12-03-2",
+              "name": "Extra",
+              "amount": 30,
+              "createdAt": 1764752900000
+            }
+          ],
+          "note": "Client documentation & office duty",
+          "totalAmount": 305,
+          "createdAt": 1764752800000,
+          "updatedAt": 1764752900000
+        },
+        {
+          "id": "2026-12_05",
+          "dayOfMonth": 5,
+          "autoAmount": 50,
+          "trainAmount": 25,
+          "metroAmount": 30,
+          "tiffinAmount": 60,
+          "busAmount": 20,
+          "lunchAmount": 90,
+          "customCosts": [
+            {
+              "id": "cc-2026-12-05-1",
+              "name": "Mobile Recharge",
+              "amount": 299,
+              "createdAt": 1764925600000
+            }
+          ],
+          "note": "Monthly mobile plan renewal",
+          "totalAmount": 574,
+          "createdAt": 1764925600000,
+          "updatedAt": 1764925600000
+        },
+        {
+          "id": "2026-12_08",
+          "dayOfMonth": 8,
+          "autoAmount": 40,
+          "trainAmount": 20,
+          "metroAmount": 35,
+          "tiffinAmount": 55,
+          "busAmount": 25,
+          "lunchAmount": 85,
+          "customCosts": [
+            {
+              "id": "cc-2026-12-08-1",
+              "name": "Evening Snacks",
+              "amount": 45,
+              "createdAt": 1765184800000
+            },
+            {
+              "id": "cc-2026-12-08-2",
+              "name": "Photocopy",
+              "amount": 20,
+              "createdAt": 1765184900000
+            }
+          ],
+          "note": "Field visit & report printing",
+          "totalAmount": 325,
+          "createdAt": 1765184800000,
+          "updatedAt": 1765184900000
+        },
+        {
+          "id": "2026-12_10",
+          "dayOfMonth": 10,
+          "autoAmount": 45,
+          "trainAmount": 20,
+          "metroAmount": 30,
+          "tiffinAmount": 50,
+          "busAmount": 15,
+          "lunchAmount": 80,
+          "customCosts": [
+            {
+              "id": "cc-2026-12-10-1",
+              "name": "Internet Bill",
+              "amount": 270,
+              "createdAt": 1765353600000
+            }
+          ],
+          "note": "Full duty day & broadband share",
+          "totalAmount": 510,
+          "createdAt": 1765353600000,
+          "updatedAt": 1765353600000
+        }
+      ]
+    },
+    {
+      "id": "2026-11",
+      "year": 2026,
+      "month": 11,
+      "monthName": "November",
+      "daysInMonth": 30,
+      "fileName": "November_2026_Expenses.csv",
+      "createdAt": 1761955200000,
+      "updatedAt": 1764460800000,
+      "monthGrandTotal": 1655,
+      "entries": [
+        {
+          "id": "2026-11_04",
+          "dayOfMonth": 4,
+          "autoAmount": 40,
+          "trainAmount": 20,
+          "metroAmount": 30,
+          "tiffinAmount": 45,
+          "busAmount": 20,
+          "lunchAmount": 70,
+          "customCosts": [
+            {
+              "id": "cc-2026-11-04-1",
+              "name": "Books",
+              "amount": 180,
+              "createdAt": 1762243200000
+            }
+          ],
+          "note": "Technical handbook purchase",
+          "totalAmount": 405,
+          "createdAt": 1762243200000,
+          "updatedAt": 1762243200000
+        },
+        {
+          "id": "2026-11_11",
+          "dayOfMonth": 11,
+          "autoAmount": 35,
+          "trainAmount": 20,
+          "metroAmount": 25,
+          "tiffinAmount": 50,
+          "busAmount": 15,
+          "lunchAmount": 75,
+          "customCosts": [
+            {
+              "id": "cc-2026-11-11-1",
+              "name": "Medicine",
+              "amount": 110,
+              "createdAt": 1762848000000
+            }
+          ],
+          "note": "Pharmacy & commute",
+          "totalAmount": 330,
+          "createdAt": 1762848000000,
+          "updatedAt": 1762848000000
+        },
+        {
+          "id": "2026-11_18",
+          "dayOfMonth": 18,
+          "autoAmount": 45,
+          "trainAmount": 25,
+          "metroAmount": 35,
+          "tiffinAmount": 60,
+          "busAmount": 20,
+          "lunchAmount": 85,
+          "customCosts": [
+            {
+              "id": "cc-2026-11-18-1",
+              "name": "Gift",
+              "amount": 250,
+              "createdAt": 1763452800000
+            }
+          ],
+          "note": "Colleague birthday contribution",
+          "totalAmount": 520,
+          "createdAt": 1763452800000,
+          "updatedAt": 1763452800000
+        },
+        {
+          "id": "2026-11_25",
+          "dayOfMonth": 25,
+          "autoAmount": 40,
+          "trainAmount": 20,
+          "metroAmount": 30,
+          "tiffinAmount": 55,
+          "busAmount": 20,
+          "lunchAmount": 80,
+          "customCosts": [
+            {
+              "id": "cc-2026-11-25-1",
+              "name": "Groceries",
+              "amount": 155,
+              "createdAt": 1764057600000
+            }
+          ],
+          "note": "End of month household essentials",
+          "totalAmount": 400,
+          "createdAt": 1764057600000,
+          "updatedAt": 1764057600000
+        }
+      ]
+    },
+    {
+      "id": "2026-10",
+      "year": 2026,
+      "month": 10,
+      "monthName": "October",
+      "daysInMonth": 31,
+      "fileName": "October_2026_Expenses.csv",
+      "createdAt": 1759276800000,
+      "updatedAt": 1761868800000,
+      "monthGrandTotal": 1245,
+      "entries": [
+        {
+          "id": "2026-10_06",
+          "dayOfMonth": 6,
+          "autoAmount": 35,
+          "trainAmount": 20,
+          "metroAmount": 30,
+          "tiffinAmount": 45,
+          "busAmount": 15,
+          "lunchAmount": 75,
+          "customCosts": [
+            {
+              "id": "cc-2026-10-06-1",
+              "name": "Haircut",
+              "amount": 120,
+              "createdAt": 1759737600000
+            }
+          ],
+          "note": "Weekday office travel",
+          "totalAmount": 340,
+          "createdAt": 1759737600000,
+          "updatedAt": 1759737600000
+        },
+        {
+          "id": "2026-10_14",
+          "dayOfMonth": 14,
+          "autoAmount": 40,
+          "trainAmount": 20,
+          "metroAmount": 35,
+          "tiffinAmount": 50,
+          "busAmount": 20,
+          "lunchAmount": 80,
+          "customCosts": [
+            {
+              "id": "cc-2026-10-14-1",
+              "name": "Mobile Recharge",
+              "amount": 299,
+              "createdAt": 1760428800000
+            }
+          ],
+          "note": "Prepaid pack renewal",
+          "totalAmount": 544,
+          "createdAt": 1760428800000,
+          "updatedAt": 1760428800000
+        },
+        {
+          "id": "2026-10_23",
+          "dayOfMonth": 23,
+          "autoAmount": 45,
+          "trainAmount": 25,
+          "metroAmount": 30,
+          "tiffinAmount": 55,
+          "busAmount": 20,
+          "lunchAmount": 86,
+          "customCosts": [
+            {
+              "id": "cc-2026-10-23-1",
+              "name": "Evening Snacks",
+              "amount": 100,
+              "createdAt": 1761206400000
+            }
+          ],
+          "note": "Team tea & commute",
+          "totalAmount": 361,
+          "createdAt": 1761206400000,
+          "updatedAt": 1761206400000
+        }
+      ]
+    }
+  ]
+}
