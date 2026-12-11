@@ -237,8 +237,8 @@ function validateBackupJson(string $rawJson): array
         return ['valid' => false, 'error' => 'Invalid backup structure: backupVersion is missing or invalid.'];
     }
 
-    if (isset($decoded['profile']) && $decoded['profile'] !== null && !is_array($decoded['profile'])) {
-        return ['valid' => false, 'error' => 'Invalid backup structure: profile must be an object or null.'];
+    if (!array_key_exists('profile', $decoded) || ($decoded['profile'] !== null && !is_array($decoded['profile']))) {
+        return ['valid' => false, 'error' => 'Invalid backup structure: required "profile" field must be an object or null.'];
     }
 
     if (!isset($decoded['months']) || !is_array($decoded['months'])) {
@@ -694,6 +694,68 @@ function buildExpensesPayload(): array
         'averagePerEntry' => $latestMonth['averagePerEntry'],
     ] : null;
 
+    // Identify Current Calendar Month & Previous Calendar Month from JSON backup
+    $curYear = (int) date('Y');
+    $curMonthNum = (int) date('n');
+    $curId = sprintf('%04d-%02d', $curYear, $curMonthNum);
+    $curLabel = monthNameFromNumber($curMonthNum) . ' ' . $curYear;
+
+    $prevMonthNum = $curMonthNum === 1 ? 12 : $curMonthNum - 1;
+    $prevYear = $curMonthNum === 1 ? $curYear - 1 : $curYear;
+    $prevId = sprintf('%04d-%02d', $prevYear, $prevMonthNum);
+    $prevLabel = monthNameFromNumber($prevMonthNum) . ' ' . $prevYear;
+
+    $currentMonthSummary = [
+        'id' => $curId,
+        'label' => $curLabel,
+        'total' => 0.0,
+        'entryCount' => 0,
+        'existsInBackup' => false,
+    ];
+    $previousMonthSummary = [
+        'id' => $prevId,
+        'label' => $prevLabel,
+        'total' => 0.0,
+        'entryCount' => 0,
+        'existsInBackup' => false,
+    ];
+
+    $dailyTrends = [];
+    foreach ($monthsList as $m) {
+        if ($m['id'] === $curId) {
+            $currentMonthSummary = [
+                'id' => $m['id'],
+                'label' => $m['label'],
+                'total' => $m['monthGrandTotal'],
+                'entryCount' => $m['entryCount'],
+                'existsInBackup' => true,
+            ];
+        }
+        if ($m['id'] === $prevId) {
+            $previousMonthSummary = [
+                'id' => $m['id'],
+                'label' => $m['label'],
+                'total' => $m['monthGrandTotal'],
+                'entryCount' => $m['entryCount'],
+                'existsInBackup' => true,
+            ];
+        }
+
+        $pts = [];
+        foreach ($m['entries'] as $en) {
+            $pts[] = [
+                'day' => $en['dayOfMonth'],
+                'label' => sprintf('%02d %s', $en['dayOfMonth'], substr($m['monthName'], 0, 3)),
+                'total' => $en['totalAmount'],
+            ];
+        }
+        $dailyTrends[$m['id']] = [
+            'id' => $m['id'],
+            'label' => $m['label'],
+            'points' => $pts,
+        ];
+    }
+
     // Chronological series for charts
     $monthlyComparison = [];
     foreach (array_reverse($monthsList) as $m) {
@@ -745,6 +807,8 @@ function buildExpensesPayload(): array
             'totalCustomCostsAmount' => $catTotals['Custom Costs'],
             'averagePerEntry' => $totalEntries > 0 ? round($totalExpenses / $totalEntries, 2) : 0.0,
             'latestMonth' => $latestMonthSummary,
+            'currentMonth' => $currentMonthSummary,
+            'previousMonth' => $previousMonthSummary,
         ],
         'months' => $monthsList,
         'charts' => [
@@ -759,6 +823,7 @@ function buildExpensesPayload(): array
                 ['label' => 'Custom Costs', 'amount' => $catTotals['Custom Costs']],
             ],
             'customCostsBreakdown' => $customBreakdown,
+            'dailyTrends' => $dailyTrends,
         ],
     ];
 

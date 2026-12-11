@@ -2,13 +2,7 @@
 declare(strict_types=1);
 
 /**
- * Your Expenses 2.0 — Reusable HTML Head, Animated Background, Preloader & Glass Navbar
- *
- * Expected variables before including:
- * - string $pageTitle
- * - string $pageMode ('public' | 'admin')
- * - string $userName
- * - bool   $showPreloader
+ * Your Expenses 2.0 — Reusable HTML Head, Cosmic Background, Preloader & Responsive Navbar
  */
 
 $pageTitle = $pageTitle ?? 'Your Expenses 2.0';
@@ -17,8 +11,9 @@ $userName = isset($userName) && trim((string) $userName) !== '' ? trim((string) 
 $showPreloader = $showPreloader ?? ($pageMode === 'public');
 
 $cssVer = assetVersion('assets/css/style.css');
-$logoUrl = appUrl('assets/img/logo.svg');
-$faviconUrl = appUrl('assets/img/favicon.svg');
+$adminCssVer = $pageMode === 'admin' ? assetVersion('assets/css/admin.css') : '';
+$logoUrl = appUrl('assets/images/logo.svg');
+$faviconUrl = appUrl('assets/icons/favicon.svg');
 $homeUrl = appUrl('');
 ?>
 <!DOCTYPE html>
@@ -27,7 +22,7 @@ $homeUrl = appUrl('');
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#050816">
-  <meta name="description" content="Your Expenses 2.0 — Futuristic animated personal expense analytics dashboard powered by Your Expenses JSON backup.">
+  <meta name="description" content="Your Expenses 2.0 — Premium animated personal expense management dashboard synced with Your Expenses v1.1 JSON backup.">
   <title><?= e($pageTitle) ?></title>
   <link rel="icon" type="image/svg+xml" href="<?= e($faviconUrl) ?>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -45,6 +40,9 @@ $homeUrl = appUrl('');
     })();
   </script>
   <link rel="stylesheet" href="<?= e(appUrl('assets/css/style.css?v=' . rawurlencode($cssVer))) ?>">
+<?php if ($pageMode === 'admin'): ?>
+  <link rel="stylesheet" href="<?= e(appUrl('assets/css/admin.css?v=' . rawurlencode($adminCssVer))) ?>">
+<?php endif; ?>
 </head>
 <body data-page="<?= e($pageMode) ?>">
   <!-- Animated Cosmic Gradient Orbs + Particle Canvas -->
@@ -61,7 +59,7 @@ $homeUrl = appUrl('');
     <div class="preloader-ring">
       <img src="<?= e($logoUrl) ?>" alt="" width="46" height="46">
     </div>
-    <div class="preloader-text">Loading Your Expenses 2.0</div>
+    <div class="preloader-text">Your Expenses 2.0</div>
   </div>
 <?php endif; ?>
 
@@ -69,18 +67,19 @@ $homeUrl = appUrl('');
   <header class="navbar">
     <div class="nav-inner">
       <a class="brand" href="<?= e($homeUrl) ?>">
-        <img src="<?= e($logoUrl) ?>" alt="Your Expenses Logo" width="42" height="42">
+        <img src="<?= e($logoUrl) ?>" alt="Your Expenses 2.0 Logo" width="42" height="42">
         <div style="min-width:0;">
-          <div class="brand-name"><?= e(YE2_APP_NAME) ?></div>
+          <div class="brand-name"><?= e(YE2_APP_NAME) ?> <span class="gradient-text">2.0</span></div>
           <div class="brand-sub" id="navUserName"><?= e($userName) ?></div>
         </div>
       </a>
 
       <nav class="nav-links" aria-label="Primary Navigation">
 <?php if ($pageMode === 'public'): ?>
-        <a class="nav-link active" href="#overview">Overview</a>
-        <a class="nav-link" href="#months">Monthly Files</a>
-        <a class="nav-link" href="#analytics">Analytics</a>
+        <a class="nav-link active" href="#dashboard">Dashboard</a>
+        <a class="nav-link" href="#months">Monthly Expenses</a>
+        <a class="nav-link" href="#reports">Reports</a>
+        <a class="nav-link" href="#about">About</a>
 <?php else: ?>
         <a class="nav-link" href="<?= e($homeUrl) ?>">Public Dashboard</a>
         <a class="nav-link active" href="<?= e(appUrl('admin/')) ?>">Admin Panel</a>
@@ -99,7 +98,7 @@ $homeUrl = appUrl('');
           <span class="hide-xs">Sync</span>
         </button>
 <?php else: ?>
-        <a class="icon-pill-btn" href="<?= e($homeUrl) ?>" title="Open Public Dashboard" style="text-decoration:none;">
+        <a class="icon-pill-btn" href="<?= e($homeUrl) ?>" title="Open Public Website" style="text-decoration:none;">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
             <polyline points="15 3 21 3 21 9"/>
@@ -134,11 +133,12 @@ $homeUrl = appUrl('');
   <!-- Mobile Animated Navigation Drawer -->
   <nav class="mobile-drawer" id="mobileDrawer" aria-label="Mobile Navigation">
 <?php if ($pageMode === 'public'): ?>
-    <a class="nav-link active" href="#overview">Overview &amp; KPIs</a>
-    <a class="nav-link" href="#months">Monthly Expense Files</a>
-    <a class="nav-link" href="#analytics">Expense Analytics &amp; Charts</a>
+    <a class="nav-link active" href="#dashboard">Dashboard</a>
+    <a class="nav-link" href="#months">Monthly Expenses</a>
+    <a class="nav-link" href="#reports">Reports &amp; Charts</a>
+    <a class="nav-link" href="#about">About</a>
 <?php else: ?>
     <a class="nav-link" href="<?= e($homeUrl) ?>">View Public Dashboard</a>
-    <a class="nav-link active" href="<?= e(appUrl('admin/')) ?>">Admin Backup &amp; Cache Panel</a>
+    <a class="nav-link active" href="<?= e(appUrl('admin/')) ?>">Admin Panel</a>
 <?php endif; ?>
   </nav>

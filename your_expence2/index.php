@@ -2,8 +2,8 @@
 declare(strict_types=1);
 
 /**
- * Your Expenses 2.0 — Public Animated Financial Dashboard Homepage
- * URL: https://sou121ma.thsite.top/your_expence2/
+ * Your Expenses 2.0 — Public Read-Only Animated Expense Dashboard
+ * URL: https://sou121ma.thsite.top/your_expence2
  */
 
 require_once __DIR__ . '/includes/functions.php';
@@ -16,16 +16,18 @@ $profileName = isset($payload['profile']['fullName']) && is_string($payload['pro
     ? $payload['profile']['fullName']
     : 'Personal Dashboard';
 $appVersion = (string) ($payload['meta']['appVersion'] ?? '1.1');
+$todayDisplay = date('l, d F Y');
 
 $pageTitle = YE2_APP_NAME . ' 2.0 — ' . $profileName;
 $pageMode = 'public';
 $userName = $profileName;
 $showPreloader = true;
 
+$animJsVer = assetVersion('assets/js/animations.js');
 $jsVer = assetVersion('assets/js/app.js');
-$heroOrbUrl = appUrl('assets/img/hero-orb.svg');
+$heroOrbUrl = appUrl('assets/images/hero-orb.svg');
 $apiUrl = appUrl('api/expenses.php');
-$imgBaseUrl = appUrl('assets/img/');
+$imgBaseUrl = appUrl('assets/images/');
 
 $bootstrapJson = json_encode(
     $payload,
@@ -42,50 +44,55 @@ require __DIR__ . '/includes/header.php';
     <!-- Missing / Invalid Backup Fallback Container -->
     <section id="globalErrorMount" style="display:none;" aria-live="assertive"></section>
 
-    <!-- Main Dynamic Dashboard -->
+    <!-- Main Read-Only Dynamic Dashboard -->
     <div id="dashboardContent">
-      <!-- Futuristic Hero Banner -->
-      <section class="hero" id="overview">
+      <!-- Homepage Hero Section -->
+      <section class="hero" id="dashboard">
         <div class="hero-grid">
           <div class="hero-copy">
-            <div class="eyebrow">
-              <span class="eyebrow-dot"></span>
-              <span id="heroAppBadge"><?= e(YE2_APP_NAME) ?> v<?= e($appVersion) ?> &bull; Live JSON</span>
+            <div class="hero-meta-row">
+              <div class="eyebrow">
+                <span class="eyebrow-dot"></span>
+                <span id="heroAppBadge"><?= e(YE2_APP_NAME) ?> v<?= e($appVersion) ?> &bull; Read-Only Live JSON</span>
+              </div>
+              <span class="hero-date-pill" id="heroCurrentDate">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14" aria-hidden="true">
+                  <rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
+                </svg>
+                <span><?= e($todayDisplay) ?></span>
+              </span>
             </div>
+
             <h1 class="hero-title">
-              Smart Financial Clarity for <span class="gradient-text" id="heroUserName"><?= e($profileName) ?></span>
+              <span id="heroGreeting">Welcome back,</span> <span class="gradient-text" id="heroUserName"><?= e($profileName) ?></span>
             </h1>
-            <p class="hero-desc" id="heroSubtitle">
-              Real-time monthly expense summaries, daily category breakdowns, custom costs, and animated interactive analytics synced directly from your Your Expenses backup.
+            <p class="hero-desc" id="heroOverviewText">
+              Loading your live monthly expense overview, daily category breakdown, custom costs, and interactive reports from your Your Expenses backup.
             </p>
             <div class="hero-cta-row">
-              <a class="btn btn-neon" href="#months">
+              <a class="btn btn-neon js-magnetic" href="#months">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <rect x="3" y="4" width="18" height="18" rx="2"/>
-                  <line x1="16" y1="2" x2="16" y2="6"/>
-                  <line x1="8" y1="2" x2="8" y2="6"/>
-                  <line x1="3" y1="10" x2="21" y2="10"/>
+                  <rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
                 </svg>
-                Explore Monthly Files
+                View Expenses
               </a>
-              <a class="btn btn-glass" href="#analytics">
+              <a class="btn btn-glass js-magnetic" href="#reports">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M3 3v18h18"/>
-                  <path d="m19 9-5 5-4-4-3 3"/>
+                  <path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/>
                 </svg>
-                View Analytics
+                Interactive Reports
               </a>
             </div>
           </div>
 
           <div class="hero-visual">
-            <img class="hero-3d-art" src="<?= e($heroOrbUrl) ?>" alt="Futuristic 3D Expense Telemetry Orb" width="350" height="310">
+            <img class="hero-3d-art" src="<?= e($heroOrbUrl) ?>" alt="Animated Financial Analytics Illustration" width="350" height="310">
           </div>
         </div>
       </section>
 
-      <!-- 4 Animated KPI Summary Cards -->
-      <section class="stats-grid" aria-label="Expense Key Metrics">
+      <!-- 5 Animated Dashboard Summary Cards -->
+      <section class="stats-grid-5" aria-label="Dashboard Summary Cards">
         <article class="glass glass-hover stat-card js-tilt" data-reveal>
           <div class="stat-top">
             <span class="stat-label">Total Expenses</span>
@@ -96,12 +103,38 @@ require __DIR__ . '/includes/header.php';
             </span>
           </div>
           <div class="stat-value mono" id="kpiTotalExpenses">&#8377;0</div>
-          <div class="stat-foot" id="kpiAvgEntry">Avg &#8377;0 / active day</div>
+          <div class="stat-foot" id="kpiAvgEntry">Avg &#8377;0 / entry</div>
+        </article>
+
+        <article class="glass glass-hover stat-card js-tilt" id="kpiCurrentMonthCard" data-reveal>
+          <div class="stat-top">
+            <span class="stat-label">Current Month</span>
+            <span class="stat-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+              </svg>
+            </span>
+          </div>
+          <div class="stat-value mono" id="kpiCurrentMonth">&#8377;0</div>
+          <div class="stat-foot" id="kpiCurrentMonthSub">—</div>
+        </article>
+
+        <article class="glass glass-hover stat-card js-tilt" id="kpiPrevMonthCard" data-reveal>
+          <div class="stat-top">
+            <span class="stat-label">Previous Month</span>
+            <span class="stat-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>
+              </svg>
+            </span>
+          </div>
+          <div class="stat-value mono" id="kpiPrevMonth">&#8377;0</div>
+          <div class="stat-foot" id="kpiPrevMonthSub">—</div>
         </article>
 
         <article class="glass glass-hover stat-card js-tilt" data-reveal>
           <div class="stat-top">
-            <span class="stat-label">Months Tracked</span>
+            <span class="stat-label">Total Months</span>
             <span class="stat-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
@@ -109,12 +142,12 @@ require __DIR__ . '/includes/header.php';
             </span>
           </div>
           <div class="stat-value mono" id="kpiTotalMonths">0</div>
-          <div class="stat-foot" id="kpiExportedAt">Synced from backup</div>
+          <div class="stat-foot" id="kpiExportedAt">Synced from JSON</div>
         </article>
 
         <article class="glass glass-hover stat-card js-tilt" data-reveal>
           <div class="stat-top">
-            <span class="stat-label">Total Daily Entries</span>
+            <span class="stat-label">Total Entries</span>
             <span class="stat-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>
@@ -122,29 +155,16 @@ require __DIR__ . '/includes/header.php';
             </span>
           </div>
           <div class="stat-value mono" id="kpiTotalEntries">0</div>
-          <div class="stat-foot" id="kpiCustomCount">0 custom cost entries</div>
-        </article>
-
-        <article class="glass glass-hover stat-card js-tilt" id="kpiLatestCard" data-reveal style="cursor:pointer;" tabindex="0" role="button" aria-label="Explore latest month expenses">
-          <div class="stat-top">
-            <span class="stat-label">Latest Month</span>
-            <span class="stat-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
-              </svg>
-            </span>
-          </div>
-          <div class="stat-value mono" id="kpiLatestMonth">&#8377;0</div>
-          <div class="stat-foot" id="kpiLatestMonthSub">No months yet</div>
+          <div class="stat-foot" id="kpiCustomCount">0 custom costs</div>
         </article>
       </section>
 
-      <!-- Monthly Expense Files Grid -->
+      <!-- Monthly Expenses Section -->
       <section id="months" aria-labelledby="monthsHeading">
         <div class="sec-head">
           <div>
-            <h2 class="sec-title" id="monthsHeading">Monthly Expense Files</h2>
-            <p class="sec-sub">Tap <strong>Explore Month</strong> on any card to inspect every daily breakdown, custom cost, and note.</p>
+            <h2 class="sec-title" id="monthsHeading">Monthly Expenses</h2>
+            <p class="sec-sub">Every recorded month from your backup JSON. Tap <strong>View Details</strong> to inspect daily breakdowns, custom costs, and notes.</p>
           </div>
           <span class="status-pill ok" id="monthsCountPill">0 Months Loaded</span>
         </div>
@@ -152,12 +172,12 @@ require __DIR__ . '/includes/header.php';
         <div class="months-grid" id="monthsGrid"></div>
       </section>
 
-      <!-- Interactive Expense Analytics (Chart.js) -->
-      <section id="analytics" aria-labelledby="analyticsHeading">
+      <!-- Reports & Interactive Analytics (5 Chart.js Visualizations) -->
+      <section id="reports" aria-labelledby="reportsHeading">
         <div class="sec-head">
           <div>
-            <h2 class="sec-title" id="analyticsHeading">Expense Analytics</h2>
-            <p class="sec-sub">Dynamic visual insights automatically calculated from your live backup JSON.</p>
+            <h2 class="sec-title" id="reportsHeading">Reports &amp; Interactive Analytics</h2>
+            <p class="sec-sub">Live charts automatically computed from your stored JSON expense records.</p>
           </div>
         </div>
 
@@ -165,7 +185,7 @@ require __DIR__ . '/includes/header.php';
           <article class="glass chart-card" data-reveal>
             <div>
               <h3 class="chart-title">Monthly Expense Comparison</h3>
-              <p class="chart-desc">Total spending recorded across each tracked calendar month</p>
+              <p class="chart-desc">Side-by-side comparison of total monthly spending</p>
             </div>
             <div class="chart-box">
               <canvas id="chartMonthlyComparison" aria-label="Monthly expense comparison bar chart"></canvas>
@@ -173,35 +193,122 @@ require __DIR__ . '/includes/header.php';
           </article>
 
           <article class="glass chart-card" data-reveal>
-            <div>
-              <h3 class="chart-title">Category-wise Distribution</h3>
-              <p class="chart-desc">Share of Auto, Train, Metro, Tiffin, Bus, Lunch &amp; Custom Costs</p>
+            <div class="chart-head-row">
+              <div>
+                <h3 class="chart-title">Daily Expense Trend</h3>
+                <p class="chart-desc">Day-by-day spending trajectory for the selected month</p>
+              </div>
+              <label class="sr-only" for="dailyTrendMonthSelect">Select month for daily trend</label>
+              <select class="chart-select" id="dailyTrendMonthSelect"></select>
             </div>
             <div class="chart-box">
-              <canvas id="chartCategoryDistribution" aria-label="Category-wise expense distribution doughnut chart"></canvas>
+              <canvas id="chartDailyTrend" aria-label="Daily expense trend area chart"></canvas>
+            </div>
+          </article>
+
+          <article class="glass chart-card" data-reveal>
+            <div>
+              <h3 class="chart-title">Category-wise Distribution</h3>
+              <p class="chart-desc">Auto, Train, Metro, Tiffin, Bus, Lunch &amp; Custom Costs</p>
+            </div>
+            <div class="chart-box">
+              <canvas id="chartCategoryDistribution" aria-label="Category-wise expense distribution chart"></canvas>
+            </div>
+          </article>
+
+          <article class="glass chart-card" data-reveal>
+            <div>
+              <h3 class="chart-title">Custom Costs Breakdown</h3>
+              <p class="chart-desc">Individual custom expenses ranked by total amount</p>
+            </div>
+            <div class="chart-box">
+              <canvas id="chartCustomCostsBreakdown" aria-label="Custom costs breakdown horizontal bar chart"></canvas>
             </div>
           </article>
 
           <article class="glass chart-card full-span" data-reveal>
             <div>
-              <h3 class="chart-title">Total Spending Overview</h3>
-              <p class="chart-desc">Regular Daily Categories vs. Custom Costs stacked with overall spending trajectory</p>
+              <h3 class="chart-title">Monthly Spending Overview</h3>
+              <p class="chart-desc">Regular Daily Categories vs. Custom Costs stacked with overall monthly spend trend</p>
             </div>
             <div class="chart-box">
-              <canvas id="chartTotalOverview" aria-label="Total spending overview combined chart"></canvas>
+              <canvas id="chartTotalOverview" aria-label="Monthly spending overview combined chart"></canvas>
             </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- About Section -->
+      <section class="about-section" id="about" aria-labelledby="aboutHeading">
+        <div class="sec-head">
+          <div>
+            <h2 class="sec-title" id="aboutHeading">About Your Expenses 2.0</h2>
+            <p class="sec-sub">A fast, zero-database web companion built for the Your Expenses Android app (v1.1).</p>
+          </div>
+        </div>
+
+        <div class="about-grid">
+          <article class="glass about-card" data-reveal>
+            <h3 class="chart-title" style="margin-bottom:8px;">Designed for Speed, Clarity &amp; Privacy</h3>
+            <p class="sec-sub" style="margin:0;">
+              This public dashboard is strictly read-only and powered directly by a single structured JSON backup exported from the <strong>Your Expenses</strong> Android application. No database servers, no tracking, and no artificial financial figures.
+            </p>
+            <div class="about-feature-list">
+              <div class="about-feature-item">
+                <strong>JSON-Only Architecture</strong>
+                <span>Reads directly from one verified backup file without MySQL or external clouds.</span>
+              </div>
+              <div class="about-feature-item">
+                <strong>Read-Only Public Access</strong>
+                <span>Visitors can explore months and interactive reports without altering data.</span>
+              </div>
+              <div class="about-feature-item">
+                <strong>Dynamic Custom Costs</strong>
+                <span>Automatically renders every custom expense item with its true name and amount.</span>
+              </div>
+              <div class="about-feature-item">
+                <strong>Adaptive Dark &amp; Light UI</strong>
+                <span>Theme preference is saved locally in your browser without touching backup data.</span>
+              </div>
+            </div>
+          </article>
+
+          <article class="glass about-card" data-reveal>
+            <h3 class="chart-title" style="margin-bottom:14px;">Live Backup Snapshot</h3>
+            <ul class="kv-list" style="margin-bottom:0;">
+              <li>
+                <span style="color:var(--text-soft);">Profile Owner</span>
+                <strong id="aboutProfileName"><?= e($profileName) ?></strong>
+              </li>
+              <li>
+                <span style="color:var(--text-soft);">Android App Version</span>
+                <strong class="mono" id="aboutAppVersion">v<?= e($appVersion) ?></strong>
+              </li>
+              <li>
+                <span style="color:var(--text-soft);">Data Source</span>
+                <strong class="mono">Your_Expenses_Backup.json</strong>
+              </li>
+              <li>
+                <span style="color:var(--text-soft);">Last Backup Sync</span>
+                <strong class="mono" id="aboutLastSync"><?= e((string) ($payload['meta']['exportedAtDisplay'] ?? '—')) ?></strong>
+              </li>
+              <li>
+                <span style="color:var(--text-soft);">Access Mode</span>
+                <span class="status-pill ok">Read-Only Public View</span>
+              </li>
+            </ul>
           </article>
         </div>
       </section>
     </div>
   </main>
 
-  <!-- Explore Month Animated Detailed Modal -->
+  <!-- Daily Expense Details Modal -->
   <div class="modal-overlay" id="monthModal" role="dialog" aria-modal="true" aria-labelledby="modalMonthTitle" aria-hidden="true">
     <div class="modal-sheet">
       <div class="modal-head">
         <div>
-          <h2 class="sec-title" id="modalMonthTitle" style="font-size:1.35rem;">Month Details</h2>
+          <h2 class="sec-title" id="modalMonthTitle" style="font-size:1.35rem;">Monthly Expense Details</h2>
           <p class="sec-sub" id="modalMonthMeta" style="margin-top:2px;"></p>
         </div>
         <button type="button" class="icon-pill-btn" id="closeMonthModal" aria-label="Close month details">
@@ -243,6 +350,7 @@ $extraScripts = '
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+  <script src="' . e(appUrl('assets/js/animations.js?v=' . rawurlencode($animJsVer))) . '" defer></script>
   <script src="' . e(appUrl('assets/js/app.js?v=' . rawurlencode($jsVer))) . '" defer></script>
 ';
 

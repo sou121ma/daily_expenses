@@ -1,327 +1,57 @@
 /* ==========================================================================
-   Your Expenses 2.0 — Public Dashboard Interactive & Animation Engine
-   - Particle Starfield Canvas (60fps mobile-aware, respects reduced motion)
-   - GSAP + ScrollTrigger Entrance & Scroll Animations
-   - Animated KPI Counters & Subtle 3D Card Tilt
-   - Dynamic Monthly Expense Cards + Explore Month Animated Modal
-   - Chart.js 4 Dynamic Theme-Aware Financial Analytics
-   - Live AJAX Sync without Page Reload
+   Your Expenses 2.0 — Public Dashboard Controller
+   - Dynamic Greeting, Live Date & Hero Overview
+   - 5 Animated KPI Summary Cards (Total, Current Month, Previous Month, Months, Entries)
+   - Dynamic Monthly Expense Cards + Daily Details Modal (Cards / Table + Search)
+   - 5 Interactive Chart.js Reports (Monthly Comparison, Daily Trend, Categories,
+     Custom Costs Breakdown, Monthly Spending Overview)
+   - Live AJAX Sync with Same-Origin Credentials
    ========================================================================== */
 
 (function () {
   'use strict';
 
-  const prefersReduced =
-    window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
+  const A = window.YE2Anim;
   let currentPayload = window.__YE2_INITIAL__ || null;
   let activeMonth = null;
+  let selectedTrendMonthId = null;
   let modalViewMode = 'cards';
+
   let charts = {
     monthly: null,
+    dailyTrend: null,
     category: null,
+    customCosts: null,
     overview: null,
   };
 
   /* ------------------------------------------------------------------------
-     Utility Helpers (XSS-Safe Escaping & Indian Rupee Formatting)
+     Greeting & Local Date Helper
      ------------------------------------------------------------------------ */
-  function escapeHtml(val) {
-    return String(val ?? '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
-  }
+  function updateGreetingAndDate() {
+    const now = new Date();
+    const hour = now.getHours();
+    const greeting =
+      hour < 12 ? 'Good morning,' : hour < 17 ? 'Good afternoon,' : 'Good evening,';
 
-  function formatINR(num) {
-    const n = Number(num) || 0;
-    const isInt = Math.abs(n - Math.round(n)) < 0.005;
-    try {
-      return (
-        '₹' +
-        n.toLocaleString('en-IN', {
-          minimumFractionDigits: isInt ? 0 : 2,
-          maximumFractionDigits: 2,
-        })
-      );
-    } catch (e) {
-      return '₹' + (isInt ? Math.round(n) : n.toFixed(2));
-    }
-  }
+    const gEl = document.getElementById('heroGreeting');
+    if (gEl) gEl.textContent = greeting;
 
-  function showToast(title, message, type) {
-    const stack = document.getElementById('toastStack');
-    if (!stack) return;
-    const el = document.createElement('div');
-    el.className = 'toast ' + (type || 'info');
-    el.innerHTML =
-      '<h5>' + escapeHtml(title) + '</h5><p>' + escapeHtml(message) + '</p>';
-    stack.appendChild(el);
-    window.setTimeout(function () {
-      el.style.opacity = '0';
-      el.style.transform = 'translateX(24px)';
-      el.style.transition = 'opacity 240ms ease, transform 240ms ease';
-      window.setTimeout(function () {
-        if (el.parentNode) el.parentNode.removeChild(el);
-      }, 260);
-    }, 3600);
-  }
-
-  function animateCounter(el, target, isCurrency) {
-    if (!el) return;
-    const end = Number(target) || 0;
-    if (prefersReduced) {
-      el.textContent = isCurrency ? formatINR(end) : String(Math.round(end));
-      return;
-    }
-    const duration = 850;
-    const startTime = performance.now();
-    function tick(now) {
-      const t = Math.min(1, (now - startTime) / duration);
-      const eased = 1 - Math.pow(1 - t, 3);
-      const val = end * eased;
-      el.textContent = isCurrency ? formatINR(val) : String(Math.round(val));
-      if (t < 1) {
-        requestAnimationFrame(tick);
-      } else {
-        el.textContent = isCurrency ? formatINR(end) : String(Math.round(end));
-      }
-    }
-    requestAnimationFrame(tick);
-  }
-
-  /* ------------------------------------------------------------------------
-     Theme Switcher (Dark Default + Light Mode)
-     ------------------------------------------------------------------------ */
-  function syncThemeIcons(theme) {
-    const sun = document.getElementById('themeIconSun');
-    const moon = document.getElementById('themeIconMoon');
-    if (sun && moon) {
-      sun.style.display = theme === 'dark' ? 'block' : 'none';
-      moon.style.display = theme === 'light' ? 'block' : 'none';
-    }
-    const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) {
-      metaTheme.setAttribute('content', theme === 'dark' ? '#050816' : '#f2f5ff');
-    }
-  }
-
-  function initThemeToggle() {
-    const btn = document.getElementById('themeToggle');
-    const current = document.documentElement.getAttribute('data-theme') || 'dark';
-    syncThemeIcons(current);
-    if (!btn) return;
-    btn.addEventListener('click', function () {
-      const next =
-        document.documentElement.getAttribute('data-theme') === 'light'
-          ? 'dark'
-          : 'light';
-      document.documentElement.setAttribute('data-theme', next);
+    const dateSpan = document.querySelector('#heroCurrentDate span');
+    if (dateSpan) {
       try {
-        localStorage.setItem('ye2_theme', next);
-      } catch (e) {}
-      syncThemeIcons(next);
-      if (currentPayload && currentPayload.ok) {
-        renderCharts(currentPayload);
-      }
-    });
-  }
-
-  /* ------------------------------------------------------------------------
-     Mobile Drawer & Nav Active Link Highlighting
-     ------------------------------------------------------------------------ */
-  function initMobileMenu() {
-    const toggle = document.getElementById('mobileMenuBtn');
-    const drawer = document.getElementById('mobileDrawer');
-    if (!toggle || !drawer) return;
-
-    function setOpen(open) {
-      drawer.classList.toggle('open', open);
-      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-    }
-
-    toggle.addEventListener('click', function () {
-      setOpen(!drawer.classList.contains('open'));
-    });
-
-    drawer.querySelectorAll('a').forEach(function (link) {
-      link.addEventListener('click', function () {
-        setOpen(false);
-      });
-    });
-
-    document.addEventListener('click', function (ev) {
-      if (
-        drawer.classList.contains('open') &&
-        !drawer.contains(ev.target) &&
-        !toggle.contains(ev.target)
-      ) {
-        setOpen(false);
-      }
-    });
-  }
-
-  /* ------------------------------------------------------------------------
-     Lightweight Futuristic Particle Canvas
-     ------------------------------------------------------------------------ */
-  function initParticles() {
-    if (prefersReduced) return;
-    const canvas = document.getElementById('bgParticles');
-    if (!canvas || !canvas.getContext) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    let width = 0;
-    let height = 0;
-    let particles = [];
-    let rafId = null;
-
-    function resize() {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      width = window.innerWidth;
-      height = window.innerHeight;
-      canvas.width = Math.floor(width * dpr);
-      canvas.height = Math.floor(height * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-      const count = width < 640 ? 22 : width < 1024 ? 36 : 52;
-      particles = [];
-      for (let i = 0; i < count; i++) {
-        particles.push({
-          x: Math.random() * width,
-          y: Math.random() * height,
-          vx: (Math.random() - 0.5) * 0.35,
-          vy: (Math.random() - 0.5) * 0.35,
-          r: Math.random() * 1.8 + 0.8,
-          hue: i % 3 === 0 ? '139, 92, 246' : i % 3 === 1 ? '59, 130, 246' : '34, 211, 238',
+        dateSpan.textContent = now.toLocaleDateString('en-IN', {
+          weekday: 'long',
+          day: '2-digit',
+          month: 'long',
+          year: 'numeric',
         });
-      }
+      } catch (e) {}
     }
-
-    function draw() {
-      if (document.hidden) {
-        rafId = requestAnimationFrame(draw);
-        return;
-      }
-      ctx.clearRect(0, 0, width, height);
-      const isLight = document.documentElement.getAttribute('data-theme') === 'light';
-      const maxDist = width < 640 ? 95 : 130;
-
-      for (let i = 0; i < particles.length; i++) {
-        const p = particles[i];
-        p.x += p.vx;
-        p.y += p.vy;
-        if (p.x < 0 || p.x > width) p.vx *= -1;
-        if (p.y < 0 || p.y > height) p.vy *= -1;
-
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(' + p.hue + ',' + (isLight ? 0.35 : 0.65) + ')';
-        ctx.fill();
-
-        for (let j = i + 1; j < particles.length; j++) {
-          const q = particles[j];
-          const dx = p.x - q.x;
-          const dy = p.y - q.y;
-          const dist = Math.sqrt(dx * dx + dy * dy);
-          if (dist < maxDist) {
-            const alpha = (1 - dist / maxDist) * (isLight ? 0.1 : 0.18);
-            ctx.beginPath();
-            ctx.moveTo(p.x, p.y);
-            ctx.lineTo(q.x, q.y);
-            ctx.strokeStyle = 'rgba(56, 189, 248,' + alpha.toFixed(3) + ')';
-            ctx.lineWidth = 0.8;
-            ctx.stroke();
-          }
-        }
-      }
-      rafId = requestAnimationFrame(draw);
-    }
-
-    resize();
-    window.addEventListener('resize', resize, { passive: true });
-    rafId = requestAnimationFrame(draw);
-
-    window.addEventListener('beforeunload', function () {
-      if (rafId) cancelAnimationFrame(rafId);
-    });
   }
 
   /* ------------------------------------------------------------------------
-     Subtle Desktop 3D Hover Tilt
-     ------------------------------------------------------------------------ */
-  function bindTiltCards() {
-    if (prefersReduced || window.innerWidth < 900) return;
-    document.querySelectorAll('.js-tilt').forEach(function (card) {
-      if (card.dataset.tiltBound === '1') return;
-      card.dataset.tiltBound = '1';
-      card.addEventListener('mousemove', function (ev) {
-        const rect = card.getBoundingClientRect();
-        const px = (ev.clientX - rect.left) / rect.width - 0.5;
-        const py = (ev.clientY - rect.top) / rect.height - 0.5;
-        card.style.transform =
-          'perspective(800px) rotateX(' +
-          (-py * 5).toFixed(2) +
-          'deg) rotateY(' +
-          (px * 6).toFixed(2) +
-          'deg) translateY(-4px)';
-      });
-      card.addEventListener('mouseleave', function () {
-        card.style.transform = '';
-      });
-    });
-  }
-
-  /* ------------------------------------------------------------------------
-     GSAP + ScrollTrigger Animations
-     ------------------------------------------------------------------------ */
-  function runEntranceAnimations() {
-    if (prefersReduced || typeof window.gsap === 'undefined') return;
-    const gsap = window.gsap;
-    if (window.ScrollTrigger) {
-      gsap.registerPlugin(window.ScrollTrigger);
-    }
-
-    gsap.from('.hero-copy > *', {
-      y: 22,
-      opacity: 0,
-      duration: 0.7,
-      stagger: 0.08,
-      ease: 'power3.out',
-      clearProps: 'transform,opacity',
-    });
-
-    gsap.from('.hero-visual', {
-      scale: 0.9,
-      opacity: 0,
-      duration: 0.85,
-      ease: 'power3.out',
-      clearProps: 'transform,opacity',
-    });
-
-    gsap.utils.toArray('[data-reveal]').forEach(function (el, idx) {
-      gsap.from(el, {
-        y: 24,
-        opacity: 0,
-        duration: 0.65,
-        delay: Math.min(idx * 0.05, 0.25),
-        ease: 'power2.out',
-        clearProps: 'transform,opacity',
-        scrollTrigger: window.ScrollTrigger
-          ? {
-              trigger: el,
-              start: 'top 90%',
-              once: true,
-            }
-          : undefined,
-      });
-    });
-  }
-
-  /* ------------------------------------------------------------------------
-     Render Dashboard State from Payload
+     Render Full Dashboard from Live JSON Payload
      ------------------------------------------------------------------------ */
   function renderDashboard(payload) {
     currentPayload = payload;
@@ -336,7 +66,7 @@
           '<div class="glass state-panel">' +
           '<h2 class="sec-title" style="margin-bottom:10px;">Backup Data Unavailable</h2>' +
           '<p class="sec-sub" style="margin-bottom:20px;">' +
-          escapeHtml((payload && payload.error) || 'Your_Expenses_Backup.json is missing or invalid.') +
+          A.escapeHtml((payload && payload.error) || 'Your_Expenses_Backup.json is missing or invalid.') +
           '</p>' +
           '<button type="button" class="btn btn-neon" id="retryLoadBtn">Retry Loading Data</button>' +
           '</div>';
@@ -350,31 +80,55 @@
     if (dashContent) dashContent.style.display = 'block';
 
     const profileName = (payload.profile && payload.profile.fullName) || 'Personal Dashboard';
+    const appVer = (payload.meta && payload.meta.appVersion) || '1.1';
+    const summary = payload.summary || {};
+
     const navUser = document.getElementById('navUserName');
     const heroUser = document.getElementById('heroUserName');
     const heroBadge = document.getElementById('heroAppBadge');
+    const heroOverview = document.getElementById('heroOverviewText');
+    const aboutProf = document.getElementById('aboutProfileName');
+    const aboutVer = document.getElementById('aboutAppVersion');
+    const aboutSync = document.getElementById('aboutLastSync');
+
     if (navUser) navUser.textContent = profileName;
     if (heroUser) heroUser.textContent = profileName;
     if (heroBadge) {
       heroBadge.textContent =
         ((payload.meta && payload.meta.appName) || 'Your Expenses') +
         ' v' +
-        ((payload.meta && payload.meta.appVersion) || '1.1') +
-        ' • Live JSON';
+        appVer +
+        ' • Read-Only Live JSON';
     }
+    if (heroOverview) {
+      const mCount = Number(summary.totalMonths) || 0;
+      const eCount = Number(summary.totalEntries) || 0;
+      heroOverview.textContent =
+        'Tracking ' +
+        A.formatINR(summary.totalExpenses || 0) +
+        ' across ' +
+        mCount +
+        (mCount === 1 ? ' month' : ' months') +
+        ' and ' +
+        eCount +
+        (eCount === 1 ? ' daily entry' : ' daily entries') +
+        ', synced live from your Your Expenses backup.';
+    }
+    if (aboutProf) aboutProf.textContent = profileName;
+    if (aboutVer) aboutVer.textContent = 'v' + appVer;
+    if (aboutSync) aboutSync.textContent = (payload.meta && payload.meta.exportedAtDisplay) || '—';
 
-    const summary = payload.summary || {};
-    animateCounter(document.getElementById('kpiTotalExpenses'), summary.totalExpenses || 0, true);
-    animateCounter(document.getElementById('kpiTotalMonths'), summary.totalMonths || 0, false);
-    animateCounter(document.getElementById('kpiTotalEntries'), summary.totalEntries || 0, false);
+    // 5 Animated Summary KPI Cards
+    A.animateCounter(document.getElementById('kpiTotalExpenses'), summary.totalExpenses || 0, true);
+    A.animateCounter(document.getElementById('kpiTotalMonths'), summary.totalMonths || 0, false);
+    A.animateCounter(document.getElementById('kpiTotalEntries'), summary.totalEntries || 0, false);
 
     const avgEl = document.getElementById('kpiAvgEntry');
-    if (avgEl) avgEl.textContent = 'Avg ' + formatINR(summary.averagePerEntry || 0) + ' / active day';
+    if (avgEl) avgEl.textContent = 'Avg ' + A.formatINR(summary.averagePerEntry || 0) + ' / entry';
 
     const expAtEl = document.getElementById('kpiExportedAt');
     if (expAtEl) {
-      expAtEl.textContent =
-        'Updated ' + ((payload.meta && payload.meta.exportedAtDisplay) || 'recently');
+      expAtEl.textContent = 'Synced ' + ((payload.meta && payload.meta.exportedAtDisplay) || 'recently');
     }
 
     const cusEl = document.getElementById('kpiCustomCount');
@@ -385,43 +139,76 @@
         ' custom ' +
         (cCount === 1 ? 'cost' : 'costs') +
         ' (' +
-        formatINR(summary.totalCustomCostsAmount || 0) +
+        A.formatINR(summary.totalCustomCostsAmount || 0) +
         ')';
     }
 
-    const latest = summary.latestMonth;
-    const latestVal = document.getElementById('kpiLatestMonth');
-    const latestSub = document.getElementById('kpiLatestMonthSub');
-    const latestCard = document.getElementById('kpiLatestCard');
-    if (latest) {
-      animateCounter(latestVal, latest.total || 0, true);
-      if (latestSub) {
-        latestSub.textContent =
-          latest.label + ' • ' + latest.entryCount + (latest.entryCount === 1 ? ' entry' : ' entries');
-      }
-      if (latestCard) {
-        latestCard.onclick = function () {
-          openMonthById(latest.id);
-        };
-        latestCard.onkeydown = function (ev) {
-          if (ev.key === 'Enter' || ev.key === ' ') {
-            ev.preventDefault();
-            openMonthById(latest.id);
-          }
-        };
-      }
-    } else {
-      if (latestVal) latestVal.textContent = '₹0';
-      if (latestSub) latestSub.textContent = 'No months recorded';
-    }
+    // Current Month & Previous Month KPI Cards
+    bindMonthKpiCard(
+      'kpiCurrentMonthCard',
+      'kpiCurrentMonth',
+      'kpiCurrentMonthSub',
+      summary.currentMonth
+    );
+    bindMonthKpiCard(
+      'kpiPrevMonthCard',
+      'kpiPrevMonth',
+      'kpiPrevMonthSub',
+      summary.previousMonth
+    );
 
     renderMonthlyCards(payload.months || []);
-    renderCharts(payload);
-    bindTiltCards();
+    populateTrendSelector(payload.months || []);
+    renderAllCharts(payload);
+    A.bindTiltCards();
+    A.bindMagneticButtons();
+  }
+
+  function bindMonthKpiCard(cardId, valId, subId, monthObj) {
+    const card = document.getElementById(cardId);
+    const valEl = document.getElementById(valId);
+    const subEl = document.getElementById(subId);
+    if (!monthObj) {
+      if (valEl) valEl.textContent = '₹0';
+      if (subEl) subEl.textContent = 'No data';
+      return;
+    }
+
+    A.animateCounter(valEl, monthObj.total || 0, true);
+    if (subEl) {
+      const cnt = Number(monthObj.entryCount) || 0;
+      subEl.textContent = monthObj.existsInBackup
+        ? monthObj.label + ' • ' + cnt + (cnt === 1 ? ' entry' : ' entries')
+        : monthObj.label + ' • No records';
+    }
+
+    if (card) {
+      if (monthObj.existsInBackup) {
+        card.style.cursor = 'pointer';
+        card.setAttribute('tabindex', '0');
+        card.setAttribute('role', 'button');
+        card.setAttribute('aria-label', 'View details for ' + monthObj.label);
+        card.onclick = function () {
+          openMonthById(monthObj.id);
+        };
+        card.onkeydown = function (ev) {
+          if (ev.key === 'Enter' || ev.key === ' ') {
+            ev.preventDefault();
+            openMonthById(monthObj.id);
+          }
+        };
+      } else {
+        card.style.cursor = '';
+        card.removeAttribute('tabindex');
+        card.removeAttribute('role');
+        card.onclick = null;
+        card.onkeydown = null;
+      }
+    }
   }
 
   /* ------------------------------------------------------------------------
-     Render Monthly Expense Cards Grid
+     Render Monthly Expense Cards
      ------------------------------------------------------------------------ */
   function renderMonthlyCards(months) {
     const grid = document.getElementById('monthsGrid');
@@ -440,7 +227,11 @@
       return;
     }
 
-    const imgBase = window.__YE2_IMG_BASE__ || 'assets/img/';
+    const maxMonthSpend = months.reduce(function (mx, m) {
+      return Math.max(mx, Number(m.monthGrandTotal) || 0);
+    }, 0);
+    const imgBase = window.__YE2_IMG_BASE__ || 'assets/images/';
+
     grid.innerHTML = months
       .map(function (m) {
         const cats = m.categoryTotals || {};
@@ -456,33 +247,36 @@
         const sumParts = regTotal + cusTotal;
         const regPct = sumParts > 0 ? Math.round((regTotal / sumParts) * 100) : 100;
         const cusPct = Math.max(0, 100 - regPct);
+        const relativePct = maxMonthSpend > 0 ? Math.max(6, Math.round((grand / maxMonthSpend) * 100)) : 0;
         const artSrc = imgBase + encodeURIComponent(m.artFile || 'month-winter.svg');
 
         return (
           '<article class="glass glass-hover month-card js-tilt" data-month-id="' +
-          escapeHtml(m.id) +
+          A.escapeHtml(m.id) +
           '">' +
           '<div class="month-card-header">' +
           '<div>' +
           '<h3 class="month-name">' +
-          escapeHtml(m.label) +
+          A.escapeHtml(m.label) +
           '</h3>' +
           '<span class="month-entries-badge">' +
-          escapeHtml(String(m.entryCount)) +
-          (m.entryCount === 1 ? ' Daily Entry' : ' Daily Entries') +
+          A.escapeHtml(String(m.entryCount)) +
+          (m.entryCount === 1 ? ' Expense Entry' : ' Expense Entries') +
           '</span>' +
           '</div>' +
           '<img class="month-art" src="' +
-          escapeHtml(artSrc) +
+          A.escapeHtml(artSrc) +
           '" alt="' +
-          escapeHtml(m.monthName) +
-          ' visual" loading="lazy" width="86" height="60">' +
+          A.escapeHtml(m.monthName) +
+          ' seasonal illustration" loading="lazy" width="86" height="60">' +
           '</div>' +
           '<div class="month-amount mono">' +
-          escapeHtml(formatINR(grand)) +
+          A.escapeHtml(A.formatINR(grand)) +
           '</div>' +
           '<div>' +
-          '<div class="month-split-bar" aria-hidden="true">' +
+          '<div class="month-split-bar" title="Daily vs Custom split (' +
+          relativePct +
+          '% of highest month)" aria-hidden="true">' +
           '<div class="split-reg" style="width:' +
           regPct +
           '%"></div>' +
@@ -492,17 +286,17 @@
           '</div>' +
           '<div class="month-split-legend" style="margin-top:6px;">' +
           '<span>Daily: <strong class="mono">' +
-          escapeHtml(formatINR(regTotal)) +
+          A.escapeHtml(A.formatINR(regTotal)) +
           '</strong></span>' +
           '<span>Custom: <strong class="mono">' +
-          escapeHtml(formatINR(cusTotal)) +
+          A.escapeHtml(A.formatINR(cusTotal)) +
           '</strong></span>' +
           '</div>' +
           '</div>' +
-          '<button type="button" class="btn btn-neon btn-sm js-explore-month" data-month-id="' +
-          escapeHtml(m.id) +
+          '<button type="button" class="btn btn-neon btn-sm js-magnetic js-explore-month" data-month-id="' +
+          A.escapeHtml(m.id) +
           '" style="width:100%;margin-top:auto;">' +
-          'Explore Month' +
+          'View Details' +
           '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>' +
           '</button>' +
           '</article>'
@@ -518,7 +312,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     Explore Month Modal (Daily Cards & Table View + Live Search)
+     Daily Expense Details Modal
      ------------------------------------------------------------------------ */
   function openMonthById(monthId) {
     if (!currentPayload || !Array.isArray(currentPayload.months)) return;
@@ -537,14 +331,14 @@
     if (titleEl) titleEl.textContent = found.label;
     if (metaEl) {
       metaEl.textContent =
-        'Monthly Total: ' +
-        formatINR(found.monthGrandTotal) +
+        'Monthly Grand Total: ' +
+        A.formatINR(found.monthGrandTotal) +
         ' • ' +
         found.entryCount +
-        (found.entryCount === 1 ? ' Daily Entry' : ' Daily Entries') +
+        (found.entryCount === 1 ? ' Entry' : ' Entries') +
         ' • Avg ' +
-        formatINR(found.averagePerEntry) +
-        '/day';
+        A.formatINR(found.averagePerEntry) +
+        '/entry';
     }
     if (searchEl) searchEl.value = '';
 
@@ -563,9 +357,9 @@
         .map(function (pair) {
           return (
             '<div class="cat-pill-card"><span>' +
-            escapeHtml(pair[0]) +
+            A.escapeHtml(pair[0]) +
             '</span><strong class="mono">' +
-            escapeHtml(formatINR(pair[1] || 0)) +
+            A.escapeHtml(A.formatINR(pair[1] || 0)) +
             '</strong></div>'
           );
         })
@@ -615,8 +409,8 @@
     if (!filtered.length) {
       mount.innerHTML =
         '<div class="state-panel" style="margin:12px auto;padding:28px 16px;">' +
-        '<h3 class="chart-title">No Matching Daily Entries</h3>' +
-        '<p class="sec-sub">Try clearing or adjusting your search query.</p>' +
+        '<h3 class="chart-title">No Matching Expense Entries</h3>' +
+        '<p class="sec-sub">Try clearing or refining your search query.</p>' +
         '</div>';
       return;
     }
@@ -630,9 +424,9 @@
                   .map(function (cc) {
                     return (
                       '<span class="custom-tag">' +
-                      escapeHtml(cc.name) +
+                      A.escapeHtml(cc.name) +
                       ': <strong class="mono">' +
-                      escapeHtml(formatINR(cc.amount)) +
+                      A.escapeHtml(A.formatINR(cc.amount)) +
                       '</strong></span>'
                     );
                   })
@@ -642,36 +436,36 @@
           return (
             '<tr>' +
             '<td style="white-space:nowrap;"><strong>' +
-            escapeHtml(en.dateFormatted) +
+            A.escapeHtml(en.dateFormatted) +
             '</strong><br><small style="color:var(--text-muted);">' +
-            escapeHtml(en.dayOfWeek || '') +
+            A.escapeHtml(en.dayOfWeek || '') +
             '</small></td>' +
             '<td class="num mono">' +
-            escapeHtml(formatINR(en.autoAmount)) +
+            A.escapeHtml(A.formatINR(en.autoAmount)) +
             '</td>' +
             '<td class="num mono">' +
-            escapeHtml(formatINR(en.trainAmount)) +
+            A.escapeHtml(A.formatINR(en.trainAmount)) +
             '</td>' +
             '<td class="num mono">' +
-            escapeHtml(formatINR(en.metroAmount)) +
+            A.escapeHtml(A.formatINR(en.metroAmount)) +
             '</td>' +
             '<td class="num mono">' +
-            escapeHtml(formatINR(en.tiffinAmount)) +
+            A.escapeHtml(A.formatINR(en.tiffinAmount)) +
             '</td>' +
             '<td class="num mono">' +
-            escapeHtml(formatINR(en.busAmount)) +
+            A.escapeHtml(A.formatINR(en.busAmount)) +
             '</td>' +
             '<td class="num mono">' +
-            escapeHtml(formatINR(en.lunchAmount)) +
+            A.escapeHtml(A.formatINR(en.lunchAmount)) +
             '</td>' +
             '<td>' +
             customTags +
             '</td>' +
-            '<td class="num mono" style="font-weight:800;color:var(--cyan);">' +
-            escapeHtml(formatINR(en.totalAmount)) +
-            '</td>' +
             '<td style="max-width:200px;color:var(--text-soft);">' +
-            (en.note ? escapeHtml(en.note) : '<span style="color:var(--text-muted);">—</span>') +
+            (en.note ? A.escapeHtml(en.note) : '<span style="color:var(--text-muted);">—</span>') +
+            '</td>' +
+            '<td class="num mono" style="font-weight:800;color:var(--cyan);">' +
+            A.escapeHtml(A.formatINR(en.totalAmount)) +
             '</td>' +
             '</tr>'
           );
@@ -682,9 +476,9 @@
         '<div class="table-scroll">' +
         '<table class="data-table">' +
         '<thead><tr>' +
-        '<th>Date</th><th class="num">Auto</th><th class="num">Train</th><th class="num">Metro</th>' +
-        '<th class="num">Tiffin</th><th class="num">Bus</th><th class="num">Lunch</th>' +
-        '<th>Custom Costs</th><th class="num">Daily Total</th><th>Notes</th>' +
+        '<th>Date</th><th class="num">Auto (&#8377;)</th><th class="num">Train (&#8377;)</th><th class="num">Metro (&#8377;)</th>' +
+        '<th class="num">Tiffin (&#8377;)</th><th class="num">Bus (&#8377;)</th><th class="num">Lunch (&#8377;)</th>' +
+        '<th>Custom Costs</th><th>Note</th><th class="num">Total Amount (&#8377;)</th>' +
         '</tr></thead>' +
         '<tbody>' +
         rows +
@@ -710,9 +504,9 @@
           .map(function (c) {
             return (
               '<span class="cat-chip">' +
-              escapeHtml(c[0]) +
+              A.escapeHtml(c[0]) +
               ': <strong class="mono">' +
-              escapeHtml(formatINR(c[1])) +
+              A.escapeHtml(A.formatINR(c[1])) +
               '</strong></span>'
             );
           })
@@ -726,9 +520,9 @@
                 .map(function (cc) {
                   return (
                     '<div class="custom-item-line"><span>' +
-                    escapeHtml(cc.name) +
+                    A.escapeHtml(cc.name) +
                     '</span><strong class="mono">' +
-                    escapeHtml(formatINR(cc.amount)) +
+                    A.escapeHtml(A.formatINR(cc.amount)) +
                     '</strong></div>'
                   );
                 })
@@ -737,7 +531,7 @@
             : '';
 
         const noteBlock = en.note
-          ? '<div class="note-line"><strong>Note:</strong> ' + escapeHtml(en.note) + '</div>'
+          ? '<div class="note-line"><strong>Note:</strong> ' + A.escapeHtml(en.note) + '</div>'
           : '';
 
         return (
@@ -745,16 +539,16 @@
           '<div class="daily-card-top">' +
           '<div style="display:flex;align-items:center;gap:11px;">' +
           '<div class="day-badge"><small>' +
-          escapeHtml(en.dayOfWeek || 'Day') +
+          A.escapeHtml(en.dayOfWeek || 'Day') +
           '</small><b>' +
-          escapeHtml(String(en.dayOfMonth).padStart(2, '0')) +
+          A.escapeHtml(String(en.dayOfMonth).padStart(2, '0')) +
           '</b></div>' +
           '<div><div style="font-weight:700;font-size:0.95rem;">' +
-          escapeHtml(en.dateFormatted) +
+          A.escapeHtml(en.dateFormatted) +
           '</div><div style="font-size:0.75rem;color:var(--text-muted);">Daily Record</div></div>' +
           '</div>' +
           '<div class="mono" style="font-size:1.12rem;font-weight:800;color:var(--cyan);">' +
-          escapeHtml(formatINR(en.totalAmount)) +
+          A.escapeHtml(A.formatINR(en.totalAmount)) +
           '</div>' +
           '</div>' +
           (chips ? '<div class="chip-wrap">' + chips + '</div>' : '') +
@@ -810,30 +604,131 @@
   }
 
   /* ------------------------------------------------------------------------
-     Chart.js Dynamic Theme-Aware Financial Analytics
+     5 Theme-Aware Interactive Chart.js Reports
      ------------------------------------------------------------------------ */
-  function destroyCharts() {
-    ['monthly', 'category', 'overview'].forEach(function (k) {
-      if (charts[k]) {
-        charts[k].destroy();
-        charts[k] = null;
-      }
+  function populateTrendSelector(months) {
+    const sel = document.getElementById('dailyTrendMonthSelect');
+    if (!sel) return;
+    if (!months.length) {
+      sel.innerHTML = '<option value="">No Months</option>';
+      selectedTrendMonthId = null;
+      return;
+    }
+    const stillExists = months.some(function (m) {
+      return m.id === selectedTrendMonthId;
+    });
+    if (!stillExists) {
+      selectedTrendMonthId = months[0].id;
+    }
+    sel.innerHTML = months
+      .map(function (m) {
+        return (
+          '<option value="' +
+          A.escapeHtml(m.id) +
+          '"' +
+          (m.id === selectedTrendMonthId ? ' selected' : '') +
+          '>' +
+          A.escapeHtml(m.label) +
+          '</option>'
+        );
+      })
+      .join('');
+  }
+
+  function destroyChart(key) {
+    if (charts[key]) {
+      charts[key].destroy();
+      charts[key] = null;
+    }
+  }
+
+  function getChartColors() {
+    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+    return {
+      isLight: isLight,
+      text: isLight ? '#334155' : '#cbd5e1',
+      grid: isLight ? 'rgba(15, 23, 42, 0.08)' : 'rgba(148, 163, 255, 0.12)',
+      tooltipBg: isLight ? '#0f172a' : '#0b1126',
+    };
+  }
+
+  function renderDailyTrendChart(payload) {
+    if (typeof window.Chart === 'undefined') return;
+    destroyChart('dailyTrend');
+
+    const canvas = document.getElementById('chartDailyTrend');
+    if (!canvas || !canvas.getContext) return;
+    const ctx = canvas.getContext('2d');
+    const c = getChartColors();
+
+    const trends = (payload.charts && payload.charts.dailyTrends) || {};
+    const trendObj = (selectedTrendMonthId && trends[selectedTrendMonthId]) || null;
+    const pts = (trendObj && trendObj.points) || [];
+
+    const areaGrad = ctx.createLinearGradient(0, 0, 0, 290);
+    areaGrad.addColorStop(0, 'rgba(34, 211, 238, 0.36)');
+    areaGrad.addColorStop(1, 'rgba(139, 92, 246, 0.02)');
+
+    charts.dailyTrend = new window.Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: pts.length ? pts.map(function (p) { return p.label; }) : ['No Entries'],
+        datasets: [
+          {
+            label: (trendObj && trendObj.label) || 'Daily Spend',
+            data: pts.length ? pts.map(function (p) { return p.total; }) : [0],
+            borderColor: '#22d3ee',
+            backgroundColor: areaGrad,
+            pointBackgroundColor: '#8b5cf6',
+            pointBorderColor: '#22d3ee',
+            pointBorderWidth: 2,
+            pointRadius: 4,
+            pointHoverRadius: 6,
+            borderWidth: 2.8,
+            tension: 0.34,
+            fill: true,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: { duration: A.prefersReduced ? 0 : 850 },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: c.tooltipBg,
+            padding: 12,
+            cornerRadius: 10,
+            callbacks: {
+              label: function (ctxItem) {
+                return ' Daily Spend: ' + A.formatINR(ctxItem.parsed.y);
+              },
+            },
+          },
+        },
+        scales: {
+          x: { ticks: { color: c.text, maxRotation: 45 }, grid: { display: false } },
+          y: {
+            beginAtZero: true,
+            ticks: { color: c.text, callback: function (v) { return '₹' + v; } },
+            grid: { color: c.grid },
+          },
+        },
+      },
     });
   }
 
-  function renderCharts(payload) {
+  function renderAllCharts(payload) {
     if (typeof window.Chart === 'undefined') return;
-    destroyCharts();
+    ['monthly', 'dailyTrend', 'category', 'customCosts', 'overview'].forEach(destroyChart);
 
-    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
-    const textColor = isLight ? '#334155' : '#cbd5e1';
-    const gridColor = isLight ? 'rgba(15, 23, 42, 0.08)' : 'rgba(148, 163, 255, 0.12)';
-    const tooltipBg = isLight ? '#0f172a' : '#0b1126';
-
+    const c = getChartColors();
     const series = (payload.charts && payload.charts.monthlyComparison) || [];
     const catDist = (payload.charts && payload.charts.categoryDistribution) || [];
+    const customList = (payload.charts && payload.charts.customCostsBreakdown) || [];
 
-    // 1. Monthly Expense Comparison (Gradient Bar Chart)
+    // 1. Monthly Expense Comparison
     const c1 = document.getElementById('chartMonthlyComparison');
     if (c1 && c1.getContext) {
       const ctx1 = c1.getContext('2d');
@@ -859,52 +754,52 @@
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          animation: { duration: prefersReduced ? 0 : 900 },
+          animation: { duration: A.prefersReduced ? 0 : 900 },
           plugins: {
             legend: { display: false },
             tooltip: {
-              backgroundColor: tooltipBg,
+              backgroundColor: c.tooltipBg,
               padding: 12,
               cornerRadius: 10,
               callbacks: {
-                label: function (ctx) {
-                  return ' Total: ' + formatINR(ctx.parsed.y);
+                label: function (item) {
+                  return ' Monthly Total: ' + A.formatINR(item.parsed.y);
                 },
               },
             },
           },
           scales: {
-            x: { ticks: { color: textColor }, grid: { display: false } },
+            x: { ticks: { color: c.text }, grid: { display: false } },
             y: {
               beginAtZero: true,
-              ticks: {
-                color: textColor,
-                callback: function (v) { return '₹' + v; },
-              },
-              grid: { color: gridColor },
+              ticks: { color: c.text, callback: function (v) { return '₹' + v; } },
+              grid: { color: c.grid },
             },
           },
         },
       });
     }
 
-    // 2. Category-wise Expense Distribution (Doughnut Chart)
-    const c2 = document.getElementById('chartCategoryDistribution');
-    if (c2 && c2.getContext) {
-      const activeCats = catDist.filter(function (c) { return Number(c.amount) > 0; });
-      const labels2 = activeCats.length ? activeCats.map(function (c) { return c.label; }) : ['No Data'];
-      const values2 = activeCats.length ? activeCats.map(function (c) { return c.amount; }) : [1];
+    // 2. Daily Expense Trend
+    renderDailyTrendChart(payload);
+
+    // 3. Category-wise Expense Distribution
+    const c3 = document.getElementById('chartCategoryDistribution');
+    if (c3 && c3.getContext) {
+      const activeCats = catDist.filter(function (item) { return Number(item.amount) > 0; });
+      const labels3 = activeCats.length ? activeCats.map(function (i) { return i.label; }) : ['No Data'];
+      const vals3 = activeCats.length ? activeCats.map(function (i) { return i.amount; }) : [1];
       const palette = ['#8b5cf6', '#3b82f6', '#22d3ee', '#10b981', '#f59e0b', '#ec4899', '#a855f7'];
 
-      charts.category = new window.Chart(c2.getContext('2d'), {
+      charts.category = new window.Chart(c3.getContext('2d'), {
         type: 'doughnut',
         data: {
-          labels: labels2,
+          labels: labels3,
           datasets: [
             {
-              data: values2,
-              backgroundColor: activeCats.length ? palette.slice(0, labels2.length) : ['rgba(148,163,184,0.25)'],
-              borderColor: isLight ? '#ffffff' : '#0f1631',
+              data: vals3,
+              backgroundColor: activeCats.length ? palette.slice(0, labels3.length) : ['rgba(148,163,184,0.25)'],
+              borderColor: c.isLight ? '#ffffff' : '#0f1631',
               borderWidth: 3,
               hoverOffset: 8,
             },
@@ -914,20 +809,20 @@
           responsive: true,
           maintainAspectRatio: false,
           cutout: '62%',
-          animation: { duration: prefersReduced ? 0 : 950 },
+          animation: { duration: A.prefersReduced ? 0 : 950 },
           plugins: {
             legend: {
               position: 'bottom',
-              labels: { color: textColor, boxWidth: 12, padding: 14, usePointStyle: true },
+              labels: { color: c.text, boxWidth: 12, padding: 14, usePointStyle: true },
             },
             tooltip: {
-              backgroundColor: tooltipBg,
+              backgroundColor: c.tooltipBg,
               padding: 12,
               cornerRadius: 10,
               callbacks: {
-                label: function (ctx) {
+                label: function (item) {
                   if (!activeCats.length) return ' No expenses recorded';
-                  return ' ' + ctx.label + ': ' + formatINR(ctx.parsed);
+                  return ' ' + item.label + ': ' + A.formatINR(item.parsed);
                 },
               },
             },
@@ -936,10 +831,67 @@
       });
     }
 
-    // 3. Total Spending Overview (Stacked Regular vs Custom + Total Trend Line)
-    const c3 = document.getElementById('chartTotalOverview');
-    if (c3 && c3.getContext) {
-      charts.overview = new window.Chart(c3.getContext('2d'), {
+    // 4. Custom Costs Breakdown (Horizontal Bar Chart)
+    const c4 = document.getElementById('chartCustomCostsBreakdown');
+    if (c4 && c4.getContext) {
+      const topCustom = customList.slice(0, 8);
+      const hasCustom = topCustom.length > 0;
+      const ctx4 = c4.getContext('2d');
+      const cusGrad = ctx4.createLinearGradient(0, 0, 320, 0);
+      cusGrad.addColorStop(0, '#8b5cf6');
+      cusGrad.addColorStop(1, '#ec4899');
+
+      charts.customCosts = new window.Chart(ctx4, {
+        type: 'bar',
+        data: {
+          labels: hasCustom ? topCustom.map(function (x) { return x.name; }) : ['No Custom Costs'],
+          datasets: [
+            {
+              label: 'Custom Cost Total',
+              data: hasCustom ? topCustom.map(function (x) { return x.amount; }) : [0],
+              backgroundColor: hasCustom ? cusGrad : 'rgba(148,163,184,0.25)',
+              borderRadius: 8,
+              maxBarThickness: 28,
+            },
+          ],
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: { duration: A.prefersReduced ? 0 : 900 },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: c.tooltipBg,
+              padding: 12,
+              cornerRadius: 10,
+              callbacks: {
+                label: function (item) {
+                  if (!hasCustom) return ' No custom costs in backup';
+                  const row = topCustom[item.dataIndex];
+                  const cnt = row ? row.count : 1;
+                  return ' ' + A.formatINR(item.parsed.x) + ' (' + cnt + (cnt === 1 ? ' item)' : ' items)');
+                },
+              },
+            },
+          },
+          scales: {
+            x: {
+              beginAtZero: true,
+              ticks: { color: c.text, callback: function (v) { return '₹' + v; } },
+              grid: { color: c.grid },
+            },
+            y: { ticks: { color: c.text }, grid: { display: false } },
+          },
+        },
+      });
+    }
+
+    // 5. Monthly Spending Overview (Stacked Regular vs Custom + Total Trend Line)
+    const c5 = document.getElementById('chartTotalOverview');
+    if (c5 && c5.getContext) {
+      charts.overview = new window.Chart(c5.getContext('2d'), {
         type: 'bar',
         data: {
           labels: series.map(function (s) { return s.fullLabel; }),
@@ -967,7 +919,6 @@
               label: 'Total Monthly Spend',
               data: series.map(function (s) { return s.total; }),
               borderColor: '#22d3ee',
-              backgroundColor: 'rgba(34, 211, 238, 0.16)',
               pointBackgroundColor: '#22d3ee',
               pointBorderColor: '#050816',
               pointBorderWidth: 2,
@@ -981,33 +932,30 @@
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          animation: { duration: prefersReduced ? 0 : 1000 },
+          animation: { duration: A.prefersReduced ? 0 : 1000 },
           plugins: {
             legend: {
               position: 'top',
-              labels: { color: textColor, usePointStyle: true, padding: 16 },
+              labels: { color: c.text, usePointStyle: true, padding: 16 },
             },
             tooltip: {
-              backgroundColor: tooltipBg,
+              backgroundColor: c.tooltipBg,
               padding: 12,
               cornerRadius: 10,
               callbacks: {
-                label: function (ctx) {
-                  return ' ' + ctx.dataset.label + ': ' + formatINR(ctx.parsed.y);
+                label: function (item) {
+                  return ' ' + item.dataset.label + ': ' + A.formatINR(item.parsed.y);
                 },
               },
             },
           },
           scales: {
-            x: { stacked: true, ticks: { color: textColor }, grid: { display: false } },
+            x: { stacked: true, ticks: { color: c.text }, grid: { display: false } },
             y: {
               stacked: true,
               beginAtZero: true,
-              ticks: {
-                color: textColor,
-                callback: function (v) { return '₹' + v; },
-              },
-              grid: { color: gridColor },
+              ticks: { color: c.text, callback: function (v) { return '₹' + v; } },
+              grid: { color: c.grid },
             },
           },
         },
@@ -1016,7 +964,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     Live AJAX Refresh from /api/expenses.php
+     Live AJAX Sync
      ------------------------------------------------------------------------ */
   function refreshLiveData() {
     const apiUrl = window.__YE2_API_URL__;
@@ -1031,19 +979,17 @@
       cache: 'no-store',
       headers: { Accept: 'application/json' },
     })
-      .then(function (res) {
-        return res.json();
-      })
+      .then(function (res) { return res.json(); })
       .then(function (data) {
         renderDashboard(data);
         if (data && data.ok) {
-          showToast('Live Data Synced', 'Dashboard refreshed from Your_Expenses_Backup.json.', 'success');
+          A.showToast('Live Data Synced', 'Dashboard refreshed from Your_Expenses_Backup.json.', 'success');
         } else {
-          showToast('Sync Notice', (data && data.error) || 'Could not load backup.', 'error');
+          A.showToast('Sync Notice', (data && data.error) || 'Could not load backup.', 'error');
         }
       })
       .catch(function () {
-        showToast('Network Error', 'Unable to reach live expenses API right now.', 'error');
+        A.showToast('Network Error', 'Unable to reach live expenses API right now.', 'error');
       })
       .finally(function () {
         if (btn) btn.disabled = false;
@@ -1051,29 +997,34 @@
   }
 
   /* ------------------------------------------------------------------------
-     Dismiss Preloader & Boot App
+     Boot
      ------------------------------------------------------------------------ */
-  function hidePreloader() {
-    const pre = document.getElementById('preloader');
-    if (!pre) return;
-    window.setTimeout(function () {
-      pre.classList.add('done');
-    }, prefersReduced ? 0 : 280);
-  }
-
   document.addEventListener('DOMContentLoaded', function () {
-    initThemeToggle();
-    initMobileMenu();
+    updateGreetingAndDate();
+    A.initThemeToggle(function () {
+      if (currentPayload && currentPayload.ok) {
+        renderAllCharts(currentPayload);
+      }
+    });
+    A.initMobileNav();
+    A.initParticles();
     initModalControls();
-    initParticles();
 
-    const syncBtn = document.getElementById('refreshDataBtn');
-    if (syncBtn) {
-      syncBtn.addEventListener('click', refreshLiveData);
+    const trendSel = document.getElementById('dailyTrendMonthSelect');
+    if (trendSel) {
+      trendSel.addEventListener('change', function () {
+        selectedTrendMonthId = trendSel.value;
+        if (currentPayload && currentPayload.ok) {
+          renderDailyTrendChart(currentPayload);
+        }
+      });
     }
 
+    const syncBtn = document.getElementById('refreshDataBtn');
+    if (syncBtn) syncBtn.addEventListener('click', refreshLiveData);
+
     renderDashboard(currentPayload);
-    hidePreloader();
-    runEntranceAnimations();
+    A.hidePreloader();
+    A.runPageReveals();
   });
 })();
