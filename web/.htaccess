@@ -1,9 +1,15 @@
 # Your Expenses — Shared Hosting Apache Configuration
+# Configured for https://sou121ma.thsite.top/your_expence
 Options -Indexes
 DirectoryIndex index.php index.html
 
+<IfModule mod_dir.c>
+    DirectorySlash On
+</IfModule>
+
 <IfModule mod_rewrite.c>
     RewriteEngine On
+    RewriteBase /your_expence/
     # Protect hidden/temp files from direct web download
     RewriteRule (^|/)\. - [F,L]
     RewriteRule \.tmp\. - [F,L]

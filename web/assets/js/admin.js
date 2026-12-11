@@ -168,7 +168,9 @@
     formData.append('backup_file', selectedFile);
 
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', 'upload.php?_t=' + Date.now(), true);
+    const uploadBase = window.__YE_UPLOAD_URL__ || 'upload.php';
+    const uploadSep = uploadBase.includes('?') ? '&' : '?';
+    xhr.open('POST', uploadBase + uploadSep + '_t=' + Date.now(), true);
     xhr.setRequestHeader('Accept', 'application/json');
 
     xhr.upload.addEventListener('progress', function (e) {
@@ -237,7 +239,9 @@
     if (cancelBtn) cancelBtn.disabled = true;
 
     try {
-      const res = await fetch('clear-cache.php?_t=' + Date.now(), {
+      const clearBase = window.__YE_CLEAR_CACHE_URL__ || 'clear-cache.php';
+      const clearSep = clearBase.includes('?') ? '&' : '?';
+      const res = await fetch(clearBase + clearSep + '_t=' + Date.now(), {
         method: 'POST',
         cache: 'no-store',
         headers: { 'Accept': 'application/json' }

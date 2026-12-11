@@ -23,12 +23,15 @@ $cacheToken = getCacheVersionToken();
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="Your Expenses — Responsive personal expense ledger, monthly analytics, and interactive spending reports.">
+  <link rel="canonical" href="<?= e(YE_SITE_URL) ?>/">
+  <meta property="og:title" content="Your Expenses — <?= e($userName) ?>">
+  <meta property="og:url" content="<?= e(YE_SITE_URL) ?>/">
   <title>Your Expenses — <?= e($userName) ?></title>
-  <link rel="icon" type="image/svg+xml" href="assets/images/favicon.svg">
+  <link rel="icon" type="image/svg+xml" href="<?= e(appUrl('assets/images/favicon.svg')) ?>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/css/style.css?v=<?= e($cssVer) ?>">
+  <link rel="stylesheet" href="<?= e(appUrl('assets/css/style.css?v=' . $cssVer)) ?>">
   <script>
     (function () {
       var saved = localStorage.getItem('ye_theme');
@@ -43,7 +46,7 @@ $cacheToken = getCacheVersionToken();
   <!-- Smooth Initial Page Loader -->
   <div class="page-loader" id="pageLoader" aria-hidden="true">
     <div class="loader-card">
-      <img src="assets/images/logo.svg" alt="Your Expenses" class="loader-logo">
+      <img src="<?= e(appUrl('assets/images/logo.svg')) ?>" alt="Your Expenses" class="loader-logo">
       <div class="loader-spinner"></div>
     </div>
   </div>
@@ -55,7 +58,7 @@ $cacheToken = getCacheVersionToken();
     <!-- Responsive Navigation Sidebar -->
     <aside class="sidebar" id="sidebar" aria-label="Main navigation">
       <div class="brand-block">
-        <img src="assets/images/logo.svg" alt="Your Expenses Logo">
+        <img src="<?= e(appUrl('assets/images/logo.svg')) ?>" alt="Your Expenses Logo">
         <div style="min-width:0;">
           <div class="brand-title">Your Expenses</div>
           <div class="brand-user" id="sidebarUserName"><?= e($userName) ?></div>
@@ -433,8 +436,9 @@ $cacheToken = getCacheVersionToken();
   <script>
     window.__YE_INITIAL_DATA__ = <?= json_encode($initialPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     window.__YE_CACHE_TOKEN__ = <?= json_encode($cacheToken) ?>;
+    window.__YE_API_URL__ = <?= json_encode(appUrl('api/expenses.php')) ?>;
   </script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
-  <script src="assets/js/app.js?v=<?= e($jsVer) ?>" defer></script>
+  <script src="<?= e(appUrl('assets/js/app.js?v=' . $jsVer)) ?>" defer></script>
 </body>
 </html>

@@ -789,7 +789,9 @@
   // ---------- Live API Fetch ----------
   async function fetchLatestData(notify) {
     try {
-      const res = await fetch('api/expenses.php?_t=' + Date.now(), {
+      const apiBase = window.__YE_API_URL__ || 'api/expenses.php';
+      const sep = apiBase.includes('?') ? '&' : '?';
+      const res = await fetch(apiBase + sep + '_t=' + Date.now(), {
         cache: 'no-store',
         headers: { 'Accept': 'application/json' }
       });

@@ -121,6 +121,40 @@ function assetVersion(string $relativePath): string
 }
 
 /**
+ * Resolve the web base path dynamically so the app works reliably in
+ * /your_expence (e.g. https://sou121ma.thsite.top/your_expence) with or without trailing slash.
+ */
+function getAppBasePath(): string
+{
+    $scriptName = str_replace('\\', '/', (string) ($_SERVER['SCRIPT_NAME'] ?? ''));
+    if ($scriptName !== '') {
+        $base = preg_replace('#/(?:admin|api)/[^/]+$#', '', $scriptName);
+        if ($base === $scriptName) {
+            $base = preg_replace('#/[^/]+$#', '', $scriptName);
+        }
+        $base = rtrim((string) $base, '/');
+        if ($base !== '') {
+            return $base;
+        }
+        return '';
+    }
+    return rtrim(YE_DEFAULT_BASE_PATH, '/');
+}
+
+/**
+ * Build a root-relative URL inside the app subfolder.
+ */
+function appUrl(string $path = ''): string
+{
+    $base = getAppBasePath();
+    $clean = ltrim($path, '/');
+    if ($clean === '') {
+        return ($base === '' ? '' : $base) . '/';
+    }
+    return ($base === '' ? '' : $base) . '/' . $clean;
+}
+
+/**
  * Format bytes into human-readable units.
  */
 function formatBytes(int $bytes): string

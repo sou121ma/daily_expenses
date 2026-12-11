@@ -12,6 +12,8 @@ if (!defined('YE_ROOT_DIR')) {
 
 define('YE_APP_NAME', 'Your Expenses');
 define('YE_WEB_VERSION', '1.1');
+define('YE_SITE_URL', 'https://sou121ma.thsite.top/your_expence');
+define('YE_DEFAULT_BASE_PATH', '/your_expence');
 define('YE_DATA_DIR', YE_ROOT_DIR . DIRECTORY_SEPARATOR . 'data');
 define('YE_CACHE_DIR', YE_ROOT_DIR . DIRECTORY_SEPARATOR . 'cache');
 define('YE_BACKUP_FILENAME', 'Your_Expenses_Backup.json');

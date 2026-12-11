@@ -28,11 +28,11 @@ $adminJsVer = assetVersion('assets/js/admin.js');
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex, nofollow">
   <title>Admin Panel — Your Expenses</title>
-  <link rel="icon" type="image/svg+xml" href="../assets/images/favicon.svg">
+  <link rel="icon" type="image/svg+xml" href="<?= e(appUrl('assets/images/favicon.svg')) ?>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../assets/css/style.css?v=<?= e($cssVer) ?>">
+  <link rel="stylesheet" href="<?= e(appUrl('assets/css/style.css?v=' . $cssVer)) ?>">
   <script>
     (function () {
       var saved = localStorage.getItem('ye_theme');
@@ -48,7 +48,7 @@ $adminJsVer = assetVersion('assets/js/admin.js');
     <!-- Top Admin Header -->
     <header class="admin-header">
       <div class="brand-block" style="padding:0;">
-        <img src="../assets/images/logo.svg" alt="Your Expenses Logo">
+        <img src="<?= e(appUrl('assets/images/logo.svg')) ?>" alt="Your Expenses Logo">
         <div>
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             <h1 style="margin:0; font-size:1.35rem; font-weight:800; letter-spacing:-0.02em;">Admin Panel</h1>
@@ -61,7 +61,7 @@ $adminJsVer = assetVersion('assets/js/admin.js');
       </div>
 
       <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-        <a href="../" class="btn btn-secondary btn-sm">
+        <a href="<?= e(appUrl('')) ?>" class="btn btn-secondary btn-sm">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
           <span>View Public Website</span>
         </a>
@@ -229,6 +229,10 @@ $adminJsVer = assetVersion('assets/js/admin.js');
   <!-- Toast Stack -->
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
-  <script src="../assets/js/admin.js?v=<?= e($adminJsVer) ?>" defer></script>
+  <script>
+    window.__YE_UPLOAD_URL__ = <?= json_encode(appUrl('admin/upload.php')) ?>;
+    window.__YE_CLEAR_CACHE_URL__ = <?= json_encode(appUrl('admin/clear-cache.php')) ?>;
+  </script>
+  <script src="<?= e(appUrl('assets/js/admin.js?v=' . $adminJsVer)) ?>" defer></script>
 </body>
 </html>
