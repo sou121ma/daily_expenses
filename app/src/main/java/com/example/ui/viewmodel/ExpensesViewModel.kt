@@ -172,10 +172,10 @@ class ExpensesViewModel(
             )
             _isSaving.value = false
             result.onSuccess {
-                _userMessages.tryEmit("Profile saved locally")
+                _userMessages.tryEmit("Profile সফলভাবে Save হয়েছে")
                 onSaved()
             }.onFailure { err ->
-                _userMessages.tryEmit(err.message ?: "Could not save profile")
+                _userMessages.tryEmit(err.message ?: "Profile Save করা যায়নি")
             }
         }
     }
@@ -190,12 +190,12 @@ class ExpensesViewModel(
             )
             _isSaving.value = false
             result.onSuccess { created ->
-                _userMessages.tryEmit("Created ${created.monthName} ${created.year} • Saved ${created.fileName}")
+                _userMessages.tryEmit("${created.monthName} ${created.year} তৈরি হয়েছে")
                 if (openImmediately) {
                     _selectedMonthId.value = created.id
                 }
             }.onFailure { err ->
-                _userMessages.tryEmit(err.message ?: "Could not add month")
+                _userMessages.tryEmit(err.message ?: "নতুন মাস তৈরি করা যায়নি")
             }
         }
     }
@@ -209,9 +209,9 @@ class ExpensesViewModel(
                 if (_selectedMonthId.value == month.id) {
                     _selectedMonthId.value = null
                 }
-                _userMessages.tryEmit("Deleted ${month.monthName} ${month.year}")
+                _userMessages.tryEmit("${month.monthName} ${month.year} Delete করা হয়েছে")
             }.onFailure { err ->
-                _userMessages.tryEmit(err.message ?: "Could not delete month")
+                _userMessages.tryEmit(err.message ?: "মাস Delete করা যায়নি")
             }
         }
     }
@@ -410,10 +410,10 @@ class ExpensesViewModel(
             }
             _isBackupBusy.value = false
             result.onSuccess {
-                _userMessages.tryEmit("Backup created and saved successfully")
+                _userMessages.tryEmit("JSON Backup সফলভাবে Save হয়েছে")
             }.onFailure { err ->
                 Log.e(TAG, "Backup failed", err)
-                _userMessages.tryEmit("Backup failed: ${err.message ?: "Unknown error"}")
+                _userMessages.tryEmit("Backup ব্যর্থ হয়েছে: ${err.message ?: "Unknown error"}")
             }
         }
     }
@@ -429,7 +429,7 @@ class ExpensesViewModel(
                 _pendingRestoreBackup.value = validated
             }.onFailure { err ->
                 Log.w(TAG, "Backup validation failed", err)
-                _userMessages.tryEmit(err.message ?: "Selected file is not a valid backup")
+                _userMessages.tryEmit(err.message ?: "সঠিক Backup JSON ফাইল সিলেক্ট করুন")
             }
         }
     }
@@ -449,11 +449,11 @@ class ExpensesViewModel(
                 _selectedMonthId.value = null
                 refreshStorageInfo()
                 _userMessages.tryEmit(
-                    "Restored ${backup.monthCount} months, ${backup.entryCount} daily records, and ${backup.customCostCount} custom costs"
+                    "Backup Restore সফল: ${backup.monthCount} মাস, ${backup.entryCount} দিন এবং ${backup.customCostCount} Custom Cost পাওয়া গেছে"
                 )
             }.onFailure { err ->
                 Log.e(TAG, "Restore transaction failed", err)
-                _userMessages.tryEmit("Restore failed: ${err.message ?: "No data was modified"}")
+                _userMessages.tryEmit("Restore ব্যর্থ হয়েছে: ${err.message ?: "কোনো ডেটা পরিবর্তন হয়নি"}")
             }
         }
     }

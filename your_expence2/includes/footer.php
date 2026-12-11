@@ -7,28 +7,32 @@ declare(strict_types=1);
 
 $pageMode = $pageMode ?? 'public';
 $homeUrl = appUrl('');
+$footerLoggedIn = (yeGetLoggedInMobile() !== null);
+$footerHasBackup = !empty($hasBackup);
 ?>
   <footer class="site-footer">
     <div class="footer-inner">
       <div>
-        <strong><?= e(YE2_APP_NAME) ?> 2.0</strong> &bull; Premium JSON-Powered Expense Dashboard
+        <strong><?= e(YE2_APP_NAME) ?> 2.0</strong> &bull; Personal Multi-User Expense Dashboard
       </div>
       <div class="footer-links">
-<?php if ($pageMode === 'public'): ?>
+<?php if ($pageMode === 'public' && $footerLoggedIn && $footerHasBackup): ?>
         <a href="#dashboard">Dashboard</a>
         <a href="#months">Monthly Expenses</a>
         <a href="#reports">Reports</a>
-        <a href="#about">About</a>
+        <a href="<?= e(appUrl('admin/')) ?>">Admin Panel</a>
         <a href="#top">Top &uarr;</a>
 <?php else: ?>
-        <a href="<?= e($homeUrl) ?>">Public Website</a>
+        <a href="<?= e($homeUrl) ?>">Modern View</a>
+        <a href="<?= e(YE_CLASSIC_SITE_URL) ?>">Classic View</a>
+        <a href="<?= e(appUrl('admin/')) ?>">Admin Panel</a>
         <a href="#top">Top &uarr;</a>
 <?php endif; ?>
       </div>
     </div>
   </footer>
 
-<?php if ($pageMode === 'public'): ?>
+<?php if ($pageMode === 'public' && $footerLoggedIn && $footerHasBackup): ?>
   <!-- Touch-Friendly Mobile Bottom Navigation Bar -->
   <nav class="mobile-bottom-nav" aria-label="Quick Mobile Navigation">
     <a class="bottom-nav-item active" href="#dashboard">
@@ -49,11 +53,11 @@ $homeUrl = appUrl('');
       </svg>
       <span>Reports</span>
     </a>
-    <a class="bottom-nav-item" href="#about">
+    <a class="bottom-nav-item" href="<?= e(appUrl('admin/')) ?>">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
       </svg>
-      <span>About</span>
+      <span>Admin</span>
     </a>
   </nav>
 <?php endif; ?>

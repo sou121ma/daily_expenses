@@ -2,8 +2,8 @@
 declare(strict_types=1);
 
 /**
- * Read-Only Public JSON API Endpoint — /api/expenses.php
- * Reads data/Your_Expenses_Backup.json dynamically and returns structured data.
+ * Read-Only Authenticated JSON API Endpoint — /api/expenses.php
+ * Strictly isolated to the active shared session mobile number.
  */
 
 require_once dirname(__DIR__) . '/includes/functions.php';
@@ -15,7 +15,16 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
     ], 405);
 }
 
-$payload = buildExpensesApiPayload();
+$mobile = yeGetLoggedInMobile();
+if ($mobile === null) {
+    sendJsonResponse([
+        'ok' => false,
+        'status' => 'unauthenticated',
+        'error' => 'Please log in with your 10-digit mobile number to view your expenses.',
+    ], 401);
+}
+
+$payload = buildExpensesApiPayload($mobile);
 
 // Optional ?month=YYYY-MM filter for fetching a single month cleanly
 $monthFilter = isset($_GET['month']) && is_string($_GET['month']) ? trim($_GET['month']) : '';

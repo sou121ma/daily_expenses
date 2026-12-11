@@ -3,11 +3,12 @@ declare(strict_types=1);
 
 /**
  * Your Expenses 2.0 — Core Reusable PHP Functions
- * Strict JSON backup validation, atomic file replacement, dynamic analytics,
- * subdirectory-safe URL generation, and confined temporary cache clearing.
+ * Per-user individual JSON backup reading/atomic replacement, strict schema validation,
+ * per-user cache isolation, subdirectory-safe URLs, and safe temporary cache clearing.
  */
 
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/shared_auth.php';
 
 /**
  * Escape text safely for HTML output.
@@ -31,7 +32,7 @@ function sendSecurityHeaders(): void
 }
 
 /**
- * Send strict no-cache headers so visitors always receive fresh backup data.
+ * Send strict no-cache headers so logged-in users always receive fresh personal data.
  */
 function sendNoCacheHeaders(): void
 {
@@ -100,6 +101,18 @@ function appUrl(string $path = ''): string
         return ($base === '' ? '' : $base) . '/';
     }
     return ($base === '' ? '' : $base) . '/' . $clean;
+}
+
+/**
+ * Per-user payload cache path inside /cache (strictly isolated per mobile number).
+ */
+function getUserPayloadCachePath(string $mobile): string
+{
+    $valid = yeNormalizeMobileNumber($mobile);
+    if ($valid === null) {
+        return YE2_CACHE_DIR . DIRECTORY_SEPARATOR . 'payload_invalid.json';
+    }
+    return YE2_CACHE_DIR . DIRECTORY_SEPARATOR . 'payload_' . $valid . '.json';
 }
 
 /**
@@ -199,7 +212,8 @@ function validateAmount(mixed $value, string $label): array
 
 /**
  * Validate JSON backup string against the Your Expenses application backup format.
- * Compatible with App v1.1 (backupVersion 2) and legacy v1.0 (backupVersion 1).
+ * Compatible with App V2.0 / v1.1 (backupVersion 2) and legacy v1.0 (backupVersion 1).
+ * Never mutates the raw JSON bytes stored on disk.
  *
  * @return array{valid: bool, data?: array<string, mixed>, error?: string}
  */
@@ -212,13 +226,13 @@ function validateBackupJson(string $rawJson): array
         return ['valid' => false, 'error' => 'File exceeds the maximum upload limit of 12 MB.'];
     }
 
-    // Strip UTF-8 BOM if present
-    if (str_starts_with($rawJson, "\xEF\xBB\xBF")) {
-        $rawJson = substr($rawJson, 3);
+    $parseJson = $rawJson;
+    if (str_starts_with($parseJson, "\xEF\xBB\xBF")) {
+        $parseJson = substr($parseJson, 3);
     }
 
     try {
-        $decoded = json_decode($rawJson, true, 64, JSON_THROW_ON_ERROR);
+        $decoded = json_decode($parseJson, true, 64, JSON_THROW_ON_ERROR);
     } catch (JsonException $ex) {
         return ['valid' => false, 'error' => 'Invalid JSON syntax: ' . $ex->getMessage()];
     }
@@ -303,21 +317,30 @@ function validateBackupJson(string $rawJson): array
 }
 
 /**
- * Safely write validated raw JSON to a temporary file and atomically replace
- * /data/Your_Expenses_Backup.json. Preserves existing backup on any failure.
+ * Safely write validated raw JSON verbatim to a temporary file, atomically replace
+ * BACKUP_STORAGE_PATH/<mobile>_Your_Expenses_Backup.json, and upsert the MySQL mapping.
  *
- * @return array{ok: bool, error?: string, bytesWritten?: int}
+ * @return array{ok: bool, fileName?: string, error?: string, bytesWritten?: int}
  */
-function atomicReplaceBackup(string $rawJson): array
+function atomicReplaceUserBackup(string $mobile, string $rawJson): array
 {
-    if (!ensureDir(YE2_DATA_DIR)) {
-        return ['ok' => false, 'error' => 'Could not create /data directory. Check hosting folder permissions (755).'];
-    }
-    if (!is_writable(YE2_DATA_DIR)) {
-        return ['ok' => false, 'error' => 'The /data directory is not writable. Set folder permissions to 755.'];
+    $validMobile = yeNormalizeMobileNumber($mobile);
+    if ($validMobile === null) {
+        return ['ok' => false, 'error' => 'Invalid logged-in mobile number. Please log in again.'];
     }
 
-    $tmpPath = YE2_DATA_DIR . DIRECTORY_SEPARATOR . YE2_BACKUP_FILENAME . '.tmp.' . bin2hex(random_bytes(6));
+    $storageDir = yeGetBackupStorageDir();
+    if (!is_dir($storageDir) || !is_writable($storageDir)) {
+        return [
+            'ok' => false,
+            'error' => 'Shared backup storage folder is not writable. Check folder permissions (755) for BACKUP_STORAGE_PATH.',
+        ];
+    }
+
+    $fileName = yeBuildBackupFilename($validMobile);
+    $targetPath = yeResolveUserBackupPath($validMobile, $fileName);
+    $tmpPath = $storageDir . DIRECTORY_SEPARATOR . $fileName . '.tmp.' . bin2hex(random_bytes(6));
+
     $expectedLen = strlen($rawJson);
     $written = @file_put_contents($tmpPath, $rawJson, LOCK_EX);
 
@@ -334,43 +357,86 @@ function atomicReplaceBackup(string $rawJson): array
         return ['ok' => false, 'error' => 'Temporary file integrity check failed. Existing backup was preserved.'];
     }
 
-    if (!@rename($tmpPath, YE2_BACKUP_FILE_PATH)) {
-        $copied = @copy($tmpPath, YE2_BACKUP_FILE_PATH);
+    // Ensure DB mapping succeeds before committing replacement (or upsert immediately)
+    try {
+        yeUpsertDbBackupMapping($validMobile, $fileName);
+    } catch (Throwable $ex) {
+        @unlink($tmpPath);
+        return ['ok' => false, 'error' => $ex->getMessage()];
+    }
+
+    if (!@rename($tmpPath, $targetPath)) {
+        $copied = @copy($tmpPath, $targetPath);
         @unlink($tmpPath);
         if (!$copied) {
-            return ['ok' => false, 'error' => 'Failed to replace Your_Expenses_Backup.json. Check file permissions.'];
+            return ['ok' => false, 'error' => 'Failed to save your backup JSON file. Check directory permissions.'];
         }
     }
 
-    @chmod(YE2_BACKUP_FILE_PATH, 0644);
+    @chmod($targetPath, 0644);
 
-    // Invalidate derived server cache & bump asset version
-    if (is_file(YE2_PAYLOAD_CACHE_FILE)) {
-        @unlink(YE2_PAYLOAD_CACHE_FILE);
+    // Update shared session cache & clear per-user payload cache
+    yeStartSharedSession();
+    $_SESSION['ye_backup_filename'] = $fileName;
+    $_SESSION['ye_has_db_mapping'] = true;
+
+    $userCache = getUserPayloadCachePath($validMobile);
+    if (is_file($userCache)) {
+        @unlink($userCache);
     }
     bumpCacheVersionToken();
 
-    return ['ok' => true, 'bytesWritten' => $written];
+    return [
+        'ok' => true,
+        'fileName' => $fileName,
+        'bytesWritten' => $written,
+    ];
 }
 
 /**
- * Load & validate /data/Your_Expenses_Backup.json safely.
+ * Load & validate the logged-in user's individual JSON backup file safely.
  *
  * @return array{
- *   status: 'ok'|'missing'|'empty'|'invalid'|'unreadable',
+ *   status: 'ok'|'unauthenticated'|'missing'|'empty'|'invalid'|'unreadable',
  *   error?: string,
  *   data?: array<string, mixed>,
  *   fileMeta: array<string, mixed>
  * }
  */
-function loadBackupSafe(): array
+function loadUserBackupSafe(?string $mobile = null, ?string $mappedFileName = null): array
 {
-    $exists = is_file(YE2_BACKUP_FILE_PATH);
-    $size = $exists ? (int) (@filesize(YE2_BACKUP_FILE_PATH) ?: 0) : 0;
-    $mtime = $exists ? (int) (@filemtime(YE2_BACKUP_FILE_PATH) ?: 0) : 0;
+    $activeMobile = $mobile !== null ? yeNormalizeMobileNumber($mobile) : yeGetLoggedInMobile();
+    if ($activeMobile === null) {
+        return [
+            'status' => 'unauthenticated',
+            'error' => 'Please login with your 10-digit mobile number to view your expenses.',
+            'fileMeta' => [
+                'fileName' => '',
+                'exists' => false,
+                'sizeBytes' => 0,
+                'sizeFormatted' => '0 B',
+                'lastModifiedTimestamp' => 0,
+                'lastModifiedIso' => null,
+                'lastModifiedDisplay' => 'Not logged in',
+            ],
+        ];
+    }
+
+    $fileName = $mappedFileName ?? yeGetSessionBackupFilename() ?? yeBuildBackupFilename($activeMobile);
+    if (!yeIsValidUserBackupFilename($activeMobile, basename($fileName))) {
+        $fileName = yeBuildBackupFilename($activeMobile);
+    } else {
+        $fileName = basename($fileName);
+    }
+
+    $filePath = yeResolveUserBackupPath($activeMobile, $fileName);
+    $exists = is_file($filePath);
+    $size = $exists ? (int) (@filesize($filePath) ?: 0) : 0;
+    $mtime = $exists ? (int) (@filemtime($filePath) ?: 0) : 0;
 
     $fileMeta = [
-        'fileName' => YE2_BACKUP_FILENAME,
+        'mobileNumber' => $activeMobile,
+        'fileName' => $fileName,
         'exists' => $exists,
         'sizeBytes' => $size,
         'sizeFormatted' => formatBytes($size),
@@ -382,24 +448,24 @@ function loadBackupSafe(): array
     if (!$exists) {
         return [
             'status' => 'missing',
-            'error' => 'Backup file Your_Expenses_Backup.json was not found. Upload your JSON backup from /admin.',
+            'error' => 'আপনার কোনো Backup File পাওয়া যায়নি। Admin Panel থেকে আপনার JSON Backup ফাইল Upload করুন।',
             'fileMeta' => $fileMeta,
         ];
     }
 
-    if (!is_readable(YE2_BACKUP_FILE_PATH)) {
+    if (!is_readable($filePath)) {
         return [
             'status' => 'unreadable',
-            'error' => 'Your_Expenses_Backup.json cannot be read. Please verify file permissions.',
+            'error' => 'Your backup file cannot be read. Please verify hosting file permissions.',
             'fileMeta' => $fileMeta,
         ];
     }
 
-    $raw = @file_get_contents(YE2_BACKUP_FILE_PATH);
+    $raw = @file_get_contents($filePath);
     if ($raw === false) {
         return [
             'status' => 'unreadable',
-            'error' => 'Unable to read Your_Expenses_Backup.json.',
+            'error' => 'Unable to read your backup file.',
             'fileMeta' => $fileMeta,
         ];
     }
@@ -407,7 +473,7 @@ function loadBackupSafe(): array
     if (trim($raw) === '') {
         return [
             'status' => 'empty',
-            'error' => 'Your_Expenses_Backup.json is empty. Upload a valid backup from /admin.',
+            'error' => 'Your backup file is empty. Upload a valid JSON backup from Admin Panel.',
             'fileMeta' => $fileMeta,
         ];
     }
@@ -446,25 +512,27 @@ function seasonArtForMonth(int $monthNum): string
 }
 
 /**
- * Build full dynamic analytics & dashboard JSON payload from Your_Expenses_Backup.json.
- * Never mutates the source JSON file; caches computed payload inside /cache for speed.
+ * Build full dynamic analytics & dashboard JSON payload for the logged-in user.
+ * Never mutates the source JSON file; caches computed payload per-user inside /cache.
  *
  * @return array<string, mixed>
  */
-function buildExpensesPayload(): array
+function buildExpensesPayload(?string $mobile = null): array
 {
-    $loaded = loadBackupSafe();
+    $activeMobile = $mobile !== null ? yeNormalizeMobileNumber($mobile) : yeGetLoggedInMobile();
+    $loaded = loadUserBackupSafe($activeMobile);
     $fileMeta = $loaded['fileMeta'];
 
-    if ($loaded['status'] !== 'ok' || !isset($loaded['data'])) {
+    if ($loaded['status'] !== 'ok' || !isset($loaded['data']) || $activeMobile === null) {
         return [
             'ok' => false,
             'status' => $loaded['status'],
             'error' => $loaded['error'] ?? 'Unable to load backup.',
+            'mobileNumber' => $activeMobile,
             'fileMeta' => $fileMeta,
             'meta' => [
                 'appName' => YE2_APP_NAME,
-                'appVersion' => '1.1',
+                'appVersion' => 'V2.0',
                 'backupVersion' => null,
                 'exportedAtDisplay' => '—',
             ],
@@ -477,19 +545,35 @@ function buildExpensesPayload(): array
                 'totalCustomCostsAmount' => 0.0,
                 'averagePerEntry' => 0.0,
                 'latestMonth' => null,
+                'currentMonth' => [
+                    'id' => date('Y-m'),
+                    'label' => date('F Y'),
+                    'total' => 0.0,
+                    'entryCount' => 0,
+                    'existsInBackup' => false,
+                ],
+                'previousMonth' => [
+                    'id' => date('Y-m', strtotime('first day of last month')),
+                    'label' => date('F Y', strtotime('first day of last month')),
+                    'total' => 0.0,
+                    'entryCount' => 0,
+                    'existsInBackup' => false,
+                ],
             ],
             'months' => [],
             'charts' => [
                 'monthlyComparison' => [],
                 'categoryDistribution' => [],
                 'customCostsBreakdown' => [],
+                'dailyTrends' => [],
             ],
         ];
     }
 
-    $cacheKey = ($fileMeta['lastModifiedTimestamp'] ?? 0) . ':' . ($fileMeta['sizeBytes'] ?? 0) . ':' . YE2_SITE_VERSION;
-    if (is_file(YE2_PAYLOAD_CACHE_FILE) && is_readable(YE2_PAYLOAD_CACHE_FILE)) {
-        $cachedRaw = @file_get_contents(YE2_PAYLOAD_CACHE_FILE);
+    $userCacheFile = getUserPayloadCachePath($activeMobile);
+    $cacheKey = $activeMobile . ':' . ($fileMeta['lastModifiedTimestamp'] ?? 0) . ':' . ($fileMeta['sizeBytes'] ?? 0) . ':' . YE2_SITE_VERSION;
+    if (is_file($userCacheFile) && is_readable($userCacheFile)) {
+        $cachedRaw = @file_get_contents($userCacheFile);
         if ($cachedRaw !== false) {
             $cached = json_decode($cachedRaw, true);
             if (is_array($cached) && ($cached['_cacheKey'] ?? '') === $cacheKey && is_array($cached['payload'] ?? null)) {
@@ -502,8 +586,11 @@ function buildExpensesPayload(): array
     $profileRaw = is_array($raw['profile'] ?? null) ? $raw['profile'] : null;
     $profile = $profileRaw !== null ? [
         'fullName' => trim((string) ($profileRaw['fullName'] ?? '')) ?: 'User',
-        'mobileNumber' => trim((string) ($profileRaw['mobileNumber'] ?? '')),
-    ] : null;
+        'mobileNumber' => trim((string) ($profileRaw['mobileNumber'] ?? $activeMobile)),
+    ] : [
+        'fullName' => 'User ' . substr($activeMobile, -4),
+        'mobileNumber' => $activeMobile,
+    ];
 
     $totalExpenses = 0.0;
     $totalEntries = 0;
@@ -581,7 +668,6 @@ function buildExpensesPayload(): array
                 $customGroups[$gKey]['count']++;
             }
 
-            // Surface non-zero legacy v1.0 extraAmount inside customCosts cleanly (no separate Extra field)
             if (array_key_exists('extraAmount', $eObj) && is_numeric($eObj['extraAmount'])) {
                 $legacyExtra = round((float) $eObj['extraAmount'], 2);
                 if ($legacyExtra > 0.0) {
@@ -677,7 +763,6 @@ function buildExpensesPayload(): array
         ];
     }
 
-    // Sort newest month first
     usort($monthsList, static function (array $a, array $b): int {
         if ($a['year'] !== $b['year']) {
             return $b['year'] <=> $a['year'];
@@ -694,7 +779,6 @@ function buildExpensesPayload(): array
         'averagePerEntry' => $latestMonth['averagePerEntry'],
     ] : null;
 
-    // Identify Current Calendar Month & Previous Calendar Month from JSON backup
     $curYear = (int) date('Y');
     $curMonthNum = (int) date('n');
     $curId = sprintf('%04d-%02d', $curYear, $curMonthNum);
@@ -756,7 +840,6 @@ function buildExpensesPayload(): array
         ];
     }
 
-    // Chronological series for charts
     $monthlyComparison = [];
     foreach (array_reverse($monthsList) as $m) {
         $regSum = round(
@@ -790,6 +873,7 @@ function buildExpensesPayload(): array
     $payload = [
         'ok' => true,
         'status' => 'ok',
+        'mobileNumber' => $activeMobile,
         'fileMeta' => $fileMeta,
         'meta' => [
             'appName' => (string) ($raw['appName'] ?? YE2_APP_NAME),
@@ -827,7 +911,7 @@ function buildExpensesPayload(): array
         ],
     ];
 
-    // Write temporary derived cache inside /cache
+    // Write temporary per-user derived cache inside /cache
     if (ensureDir(YE2_CACHE_DIR) && is_writable(YE2_CACHE_DIR)) {
         $envelope = json_encode(
             [
@@ -838,7 +922,7 @@ function buildExpensesPayload(): array
             JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
         );
         if ($envelope !== false) {
-            @file_put_contents(YE2_PAYLOAD_CACHE_FILE, $envelope, LOCK_EX);
+            @file_put_contents($userCacheFile, $envelope, LOCK_EX);
         }
     }
 
@@ -890,8 +974,8 @@ function getCacheStats(): array
 }
 
 /**
- * Safely clear ONLY temporary files inside /cache.
- * Never touches /data/Your_Expenses_Backup.json, PHP/CSS/JS/img source files, or .htaccess guards.
+ * Safely clear ONLY temporary files inside this website's /cache directory.
+ * Never touches shared user JSON backups, shared PHP sessions, or source files.
  *
  * @return array{ok: bool, deletedCount: int, clearedBytes: int, clearedFormatted: string, failedCount: int, newAssetVersion: string, remaining: array<string, mixed>, error?: string}
  */

@@ -2,10 +2,10 @@
 declare(strict_types=1);
 
 /**
- * Admin JSON Upload & Fixed File Replacement Endpoint — /admin/upload.php
- * Validates uploaded JSON backup thoroughly, writes to a temporary file,
- * and atomically replaces data/Your_Expenses_Backup.json.
- * No login/password required per specification; strict validation enforced.
+ * Admin JSON Upload & Per-User Individual Backup Replacement Endpoint — /admin/upload.php
+ * Requires an active shared mobile-number session. Validates uploaded JSON backup strictly,
+ * writes to a temporary file, atomically saves <mobile>_Your_Expenses_Backup.json inside
+ * shared BACKUP_STORAGE_PATH, and upserts the MySQL mapping.
  */
 
 require_once dirname(__DIR__) . '/includes/functions.php';
@@ -15,6 +15,15 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
         'ok' => false,
         'error' => 'Invalid request method. Use POST to upload a backup file.',
     ], 405);
+}
+
+$mobile = yeGetLoggedInMobile();
+if ($mobile === null) {
+    sendJsonResponse([
+        'ok' => false,
+        'status' => 'unauthenticated',
+        'error' => 'Session expired. Please log in with your 10-digit mobile number first.',
+    ], 401);
 }
 
 if (!isset($_FILES['backup_file']) || !is_array($_FILES['backup_file'])) {
@@ -30,7 +39,7 @@ $uploadError = (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE);
 if ($uploadError !== UPLOAD_ERR_OK) {
     $errorMessages = [
         UPLOAD_ERR_INI_SIZE => 'Uploaded file exceeds the server upload_max_filesize limit.',
-        UPLOAD_ERR_FORM_SIZE => 'Uploaded file exceeds the maximum allowed size (20 MB).',
+        UPLOAD_ERR_FORM_SIZE => 'Uploaded file exceeds the maximum allowed size (12 MB).',
         UPLOAD_ERR_PARTIAL => 'File upload was interrupted. Please try again.',
         UPLOAD_ERR_NO_FILE => 'No JSON file was selected.',
         UPLOAD_ERR_NO_TMP_DIR => 'Server temporary upload folder is missing.',
@@ -57,7 +66,7 @@ if ($sizeBytes <= 0) {
 if ($sizeBytes > YE_MAX_UPLOAD_BYTES) {
     sendJsonResponse([
         'ok' => false,
-        'error' => 'File is too large. Maximum allowed backup size is 20 MB.',
+        'error' => 'File is too large. Maximum allowed backup size is 12 MB.',
     ], 413);
 }
 
@@ -93,8 +102,8 @@ if (!$validation['valid']) {
     ], 422);
 }
 
-// Safe atomic replacement of data/Your_Expenses_Backup.json (verbatim user JSON)
-$replaceResult = atomicReplaceBackupFile($rawJson);
+// Safe atomic per-user replacement + MySQL upsert (verbatim user JSON bytes)
+$replaceResult = atomicReplaceUserBackup($mobile, $rawJson);
 if (!$replaceResult['ok']) {
     sendJsonResponse([
         'ok' => false,
@@ -102,13 +111,17 @@ if (!$replaceResult['ok']) {
     ], 500);
 }
 
-// Rebuild fresh payload & stats so Admin Panel updates immediately
-$freshPayload = buildExpensesApiPayload();
+$savedFileName = (string) ($replaceResult['fileName'] ?? yeBuildBackupFilename($mobile));
+
+// Rebuild fresh payload & stats for this user so Admin Panel updates immediately
+$freshPayload = buildExpensesApiPayload($mobile);
 $cacheStats = getCacheStats();
 
 sendJsonResponse([
     'ok' => true,
-    'message' => 'Backup uploaded successfully! Your_Expenses_Backup.json has been replaced and the website is now updated.',
+    'message' => "Backup uploaded successfully! Saved as {$savedFileName} and synced across both Classic & Modern websites.",
+    'fileName' => $savedFileName,
+    'downloadUrl' => appUrl('admin/download.php'),
     'fileMeta' => $freshPayload['fileMeta'],
     'meta' => $freshPayload['meta'],
     'profile' => $freshPayload['profile'],

@@ -91,15 +91,16 @@
       return;
     }
 
-    if (file.size > 20 * 1024 * 1024) {
-      showToast('File Too Large', 'Maximum allowed backup file size is 20 MB.', 'error');
+    if (file.size > 12 * 1024 * 1024) {
+      showToast('File Too Large', 'Maximum allowed backup file size is 12 MB.', 'error');
       setSelectedFile(null);
       return;
     }
 
     selectedFile = file;
+    const targetName = window.__YE_TARGET_FILENAME__ || 'your personal backup JSON';
     if (nameEl) nameEl.textContent = file.name;
-    if (sizeEl) sizeEl.textContent = formatBytes(file.size) + ' • Will replace data/Your_Expenses_Backup.json';
+    if (sizeEl) sizeEl.textContent = formatBytes(file.size) + ' • Will save as ' + targetName;
     fileBar?.classList.add('visible');
     if (submitBtn) submitBtn.disabled = false;
   }
@@ -129,7 +130,10 @@
     };
 
     if (res.fileMeta) {
-      setText('statBackupFileName', res.fileMeta.fileName || 'Your_Expenses_Backup.json');
+      const fName = res.fileName || res.fileMeta.fileName || window.__YE_TARGET_FILENAME__ || 'Your_Expenses_Backup.json';
+      window.__YE_TARGET_FILENAME__ = fName;
+      setText('statBackupFileName', fName);
+      setText('targetBackupLabel', fName);
       setText('statLastUpload', res.fileMeta.lastModifiedDisplay || 'Just now');
       setText('statFileSize', res.fileMeta.sizeFormatted || '0 B');
     }
@@ -150,7 +154,21 @@
     const badge = document.getElementById('adminWebsiteStatusBadge');
     if (badge) {
       badge.className = 'badge-pill success';
-      badge.textContent = 'Website Active';
+      badge.textContent = 'Backup Active';
+    }
+
+    // Reveal Download My Current Backup buttons and hide No-Backup Onboarding immediately
+    const dlUrl = res.downloadUrl || window.__YE_DOWNLOAD_URL__ || 'download.php';
+    ['headerDownloadBackupBtn', 'panelDownloadBackupBtn'].forEach(function (btnId) {
+      const dlBtn = document.getElementById(btnId);
+      if (dlBtn) {
+        dlBtn.setAttribute('href', dlUrl);
+        dlBtn.style.display = 'inline-flex';
+      }
+    });
+    const onboarding = document.getElementById('noBackupOnboarding');
+    if (onboarding) {
+      onboarding.style.display = 'none';
     }
   }
 
@@ -171,6 +189,7 @@
     const uploadBase = window.__YE_UPLOAD_URL__ || 'upload.php';
     const uploadSep = uploadBase.includes('?') ? '&' : '?';
     xhr.open('POST', uploadBase + uploadSep + '_t=' + Date.now(), true);
+    xhr.withCredentials = true;
     xhr.setRequestHeader('Accept', 'application/json');
 
     xhr.upload.addEventListener('progress', function (e) {
@@ -243,6 +262,7 @@
       const clearSep = clearBase.includes('?') ? '&' : '?';
       const res = await fetch(clearBase + clearSep + '_t=' + Date.now(), {
         method: 'POST',
+        credentials: 'same-origin',
         cache: 'no-store',
         headers: { 'Accept': 'application/json' }
       });

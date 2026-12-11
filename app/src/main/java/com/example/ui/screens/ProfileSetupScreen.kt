@@ -276,6 +276,27 @@ fun EditProfileDialog(
                         .fillMaxWidth()
                         .testTag("edit_profile_mobile_input")
                 )
+
+                val savedDigits = currentMobile.filter { it.isDigit() }
+                if (mobileNumber.isNotEmpty() && mobileNumber != savedDigits) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("edit_profile_mobile_change_warning")
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.profile_mobile_change_warning,
+                                savedDigits
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
             }
         },
         confirmButton = {

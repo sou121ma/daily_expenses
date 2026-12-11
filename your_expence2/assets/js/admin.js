@@ -42,15 +42,25 @@
     const pill = document.getElementById('adminWebsiteStatusPill');
     if (pill) {
       pill.className = 'status-pill ok';
-      pill.textContent = 'Website Active';
+      pill.textContent = 'Backup Active';
     }
 
-    setText('metricWebsiteStatus', 'Online & Active');
+    const userFile = resp.fileName || fm.fileName || window.__YE2_USER_FILE__ || 'Your_Expenses_Backup.json';
     setText('metricBackupStatus', 'Valid Schema');
     setText('metricBackupSub', 'Profile & months verified');
-    setText('infoFileName', fm.fileName || 'Your_Expenses_Backup.json');
+    setText('infoFileName', userFile);
     setText('infoLastModified', fm.lastModifiedDisplay || 'Just now');
     setText('infoFileSize', fm.sizeFormatted || '0 B');
+
+    // Reveal Download My Current Backup buttons & hide no-backup onboarding banner
+    const dlTop = document.getElementById('downloadMyBackupBtn');
+    const dlCard = document.getElementById('cardDownloadBackupBtn');
+    const noDlHint = document.getElementById('cardNoDownloadHint');
+    const onbWrap = document.getElementById('adminOnboardingWrap');
+    if (dlTop) dlTop.style.display = '';
+    if (dlCard) dlCard.style.display = '';
+    if (noDlHint) noDlHint.style.display = 'none';
+    if (onbWrap) onbWrap.style.display = 'none';
 
     const months = Number(sum.totalMonths) || 0;
     const entries = Number(sum.totalEntries) || 0;
@@ -244,14 +254,17 @@
             updateAllMetrics(resp);
 
             if (confirmBanner) {
+              const savedName = resp.fileName || (resp.fileMeta && resp.fileMeta.fileName) || window.__YE2_USER_FILE__ || 'Your_Expenses_Backup.json';
               confirmBanner.textContent =
-                'Backup confirmed & saved as Your_Expenses_Backup.json (' +
+                'Backup confirmed & saved as ' +
+                savedName +
+                ' (' +
                 ((resp.fileMeta && resp.fileMeta.sizeFormatted) || '') +
-                '). All public stats, months, and charts are now live.';
+                '). Both Modern & Classic websites are now live.';
               confirmBanner.classList.add('visible');
             }
 
-            A.showToast('Upload Complete', resp.message || 'Your_Expenses_Backup.json updated.', 'success');
+            A.showToast('Upload Complete', resp.message || 'Personal backup updated.', 'success');
             clearSelection();
             window.setTimeout(function () {
               if (progressBox) progressBox.classList.remove('visible');
@@ -292,12 +305,15 @@
       ev.preventDefault();
       if (isUploading || !selectedFile) return;
       if (confirmDesc) {
+        const targetFile = window.__YE2_USER_FILE__ || 'Your_Expenses_Backup.json';
         confirmDesc.textContent =
           'Validate "' +
           selectedFile.name +
           '" (' +
           formatBytes(selectedFile.size) +
-          ') and atomically replace data/Your_Expenses_Backup.json for Your Expenses 2.0?';
+          ') and atomically save as ' +
+          targetFile +
+          ' for both Modern & Classic websites?';
       }
       setConfirmModal(true);
     });

@@ -2,32 +2,67 @@
 declare(strict_types=1);
 
 /**
- * Your Expenses 2.0 — Public Read-Only Animated Expense Dashboard
+ * Your Expenses 2.0 — Modern Animated Expense Website
  * URL: https://sou121ma.thsite.top/your_expence2
+ * - Logged out: Welcome / Introduction + App Download + Mobile Number Login
+ * - Logged in without backup: Banglish 7-step Onboarding + Download App + Upload Backup
+ * - Logged in with backup: Full Animated Dashboard, 5 KPI Cards, Monthly Details & 5 Charts
  */
 
 require_once __DIR__ . '/includes/functions.php';
+require_once __DIR__ . '/includes/auth_views.php';
 
 sendSecurityHeaders();
 sendNoCacheHeaders();
+yeStartSharedSession();
 
-$payload = buildExpensesPayload();
-$profileName = isset($payload['profile']['fullName']) && is_string($payload['profile']['fullName'])
-    ? $payload['profile']['fullName']
-    : 'Personal Dashboard';
-$appVersion = (string) ($payload['meta']['appVersion'] ?? '1.1');
+$loggedInMobile = yeGetLoggedInMobile();
+$loginError = null;
+if (isset($_SESSION['ye_login_error']) && is_string($_SESSION['ye_login_error'])) {
+    $loginError = $_SESSION['ye_login_error'];
+    unset($_SESSION['ye_login_error']);
+}
+
 $todayDisplay = date('l, d F Y');
-
-$pageTitle = YE2_APP_NAME . ' 2.0 — ' . $profileName;
-$pageMode = 'public';
-$userName = $profileName;
-$showPreloader = true;
-
 $animJsVer = assetVersion('assets/js/animations.js');
 $jsVer = assetVersion('assets/js/app.js');
 $heroOrbUrl = appUrl('assets/images/hero-orb.svg');
 $apiUrl = appUrl('api/expenses.php');
 $imgBaseUrl = appUrl('assets/images/');
+
+if ($loggedInMobile === null) {
+    $pageTitle = YE2_APP_NAME . ' 2.0 — Welcome & Login';
+    $pageMode = 'public';
+    $userName = 'Modern Expense Portal';
+    $showPreloader = false;
+
+    require __DIR__ . '/includes/header.php';
+?>
+  <main class="container" id="top">
+    <?php ye2RenderWelcomeLoginView('public', $loginError); ?>
+  </main>
+<?php
+    $extraScripts = '
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js" defer></script>
+  <script src="' . e(appUrl('assets/js/animations.js?v=' . rawurlencode($animJsVer))) . '" defer></script>
+  <script src="' . e(appUrl('assets/js/auth.js?v=' . rawurlencode(assetVersion('assets/js/auth.js')))) . '" defer></script>
+';
+    require __DIR__ . '/includes/footer.php';
+    exit;
+}
+
+$payload = buildExpensesPayload($loggedInMobile);
+$hasBackup = !empty($payload['ok']);
+$profileName = isset($payload['profile']['fullName']) && is_string($payload['profile']['fullName'])
+    ? $payload['profile']['fullName']
+    : ('Mobile: ' . $loggedInMobile);
+$appVersion = (string) ($payload['meta']['appVersion'] ?? 'V2.0');
+$backupFileName = (string) ($payload['fileMeta']['fileName'] ?? yeBuildBackupFilename($loggedInMobile));
+
+$pageTitle = YE2_APP_NAME . ' 2.0 — ' . $profileName;
+$pageMode = 'public';
+$userName = $profileName . ' • ' . $loggedInMobile;
+$showPreloader = $hasBackup;
 
 $bootstrapJson = json_encode(
     $payload,
@@ -41,7 +76,10 @@ require __DIR__ . '/includes/header.php';
 ?>
 
   <main class="container" id="top">
-    <!-- Missing / Invalid Backup Fallback Container -->
+<?php if (!$hasBackup): ?>
+    <?php ye2RenderNoBackupOnboardingView($loggedInMobile, false); ?>
+<?php else: ?>
+    <!-- Invalid Backup Fallback Container -->
     <section id="globalErrorMount" style="display:none;" aria-live="assertive"></section>
 
     <!-- Main Read-Only Dynamic Dashboard -->
@@ -53,7 +91,7 @@ require __DIR__ . '/includes/header.php';
             <div class="hero-meta-row">
               <div class="eyebrow">
                 <span class="eyebrow-dot"></span>
-                <span id="heroAppBadge"><?= e(YE2_APP_NAME) ?> v<?= e($appVersion) ?> &bull; Read-Only Live JSON</span>
+                <span id="heroAppBadge"><?= e(YE2_APP_NAME) ?> v<?= e($appVersion) ?> &bull; <?= e($loggedInMobile) ?></span>
               </div>
               <span class="hero-date-pill" id="heroCurrentDate">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14" aria-hidden="true">
@@ -67,7 +105,7 @@ require __DIR__ . '/includes/header.php';
               <span id="heroGreeting">Welcome back,</span> <span class="gradient-text" id="heroUserName"><?= e($profileName) ?></span>
             </h1>
             <p class="hero-desc" id="heroOverviewText">
-              Loading your live monthly expense overview, daily category breakdown, custom costs, and interactive reports from your Your Expenses backup.
+              Loading your personal monthly expense overview, daily category breakdown, custom costs, and interactive reports.
             </p>
             <div class="hero-cta-row">
               <a class="btn btn-neon js-magnetic" href="#months">
@@ -81,6 +119,12 @@ require __DIR__ . '/includes/header.php';
                   <path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/>
                 </svg>
                 Interactive Reports
+              </a>
+              <a class="btn btn-glass js-magnetic" href="<?= e(appUrl('admin/')) ?>">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+                </svg>
+                Upload / Download Backup
               </a>
             </div>
           </div>
@@ -164,7 +208,7 @@ require __DIR__ . '/includes/header.php';
         <div class="sec-head">
           <div>
             <h2 class="sec-title" id="monthsHeading">Monthly Expenses</h2>
-            <p class="sec-sub">Every recorded month from your backup JSON. Tap <strong>View Details</strong> to inspect daily breakdowns, custom costs, and notes.</p>
+            <p class="sec-sub">Every recorded month from your personal backup JSON. Tap <strong>View Details</strong> to inspect daily breakdowns, custom costs, and notes.</p>
           </div>
           <span class="status-pill ok" id="monthsCountPill">0 Months Loaded</span>
         </div>
@@ -177,7 +221,7 @@ require __DIR__ . '/includes/header.php';
         <div class="sec-head">
           <div>
             <h2 class="sec-title" id="reportsHeading">Reports &amp; Interactive Analytics</h2>
-            <p class="sec-sub">Live charts automatically computed from your stored JSON expense records.</p>
+            <p class="sec-sub">Live charts automatically computed from your personal JSON expense records.</p>
           </div>
         </div>
 
@@ -243,32 +287,32 @@ require __DIR__ . '/includes/header.php';
         <div class="sec-head">
           <div>
             <h2 class="sec-title" id="aboutHeading">About Your Expenses 2.0</h2>
-            <p class="sec-sub">A fast, zero-database web companion built for the Your Expenses Android app (v1.1).</p>
+            <p class="sec-sub">Multi-user personal expense companion synced across Modern &amp; Classic views with your Android app.</p>
           </div>
         </div>
 
         <div class="about-grid">
           <article class="glass about-card" data-reveal>
-            <h3 class="chart-title" style="margin-bottom:8px;">Designed for Speed, Clarity &amp; Privacy</h3>
+            <h3 class="chart-title" style="margin-bottom:8px;">Personal &amp; Isolated JSON Storage</h3>
             <p class="sec-sub" style="margin:0;">
-              This public dashboard is strictly read-only and powered directly by a single structured JSON backup exported from the <strong>Your Expenses</strong> Android application. No database servers, no tracking, and no artificial financial figures.
+              Your expense data stays inside your own individual JSON backup file mapped to your mobile number. Upload once in either Admin Panel and immediately view your charts in both Modern and Classic websites.
             </p>
             <div class="about-feature-list">
               <div class="about-feature-item">
-                <strong>JSON-Only Architecture</strong>
-                <span>Reads directly from one verified backup file without MySQL or external clouds.</span>
+                <strong>Individual Backup File</strong>
+                <span>Stored privately as <code class="mono"><?= e($backupFileName) ?></code> inside shared storage.</span>
               </div>
               <div class="about-feature-item">
-                <strong>Read-Only Public Access</strong>
-                <span>Visitors can explore months and interactive reports without altering data.</span>
+                <strong>Shared Session Sync</strong>
+                <span>Log in or log out once — applies instantly across Modern &amp; Classic websites.</span>
               </div>
               <div class="about-feature-item">
                 <strong>Dynamic Custom Costs</strong>
                 <span>Automatically renders every custom expense item with its true name and amount.</span>
               </div>
               <div class="about-feature-item">
-                <strong>Adaptive Dark &amp; Light UI</strong>
-                <span>Theme preference is saved locally in your browser without touching backup data.</span>
+                <strong>Lossless App Compatibility</strong>
+                <span>Download your backup anytime from Admin Panel and restore into Your Expenses Android App.</span>
               </div>
             </div>
           </article>
@@ -281,28 +325,30 @@ require __DIR__ . '/includes/header.php';
                 <strong id="aboutProfileName"><?= e($profileName) ?></strong>
               </li>
               <li>
+                <span style="color:var(--text-soft);">Logged-in Mobile</span>
+                <strong class="mono"><?= e($loggedInMobile) ?></strong>
+              </li>
+              <li>
                 <span style="color:var(--text-soft);">Android App Version</span>
                 <strong class="mono" id="aboutAppVersion">v<?= e($appVersion) ?></strong>
               </li>
               <li>
-                <span style="color:var(--text-soft);">Data Source</span>
-                <strong class="mono">Your_Expenses_Backup.json</strong>
+                <span style="color:var(--text-soft);">Personal Backup File</span>
+                <strong class="mono"><?= e($backupFileName) ?></strong>
               </li>
               <li>
                 <span style="color:var(--text-soft);">Last Backup Sync</span>
                 <strong class="mono" id="aboutLastSync"><?= e((string) ($payload['meta']['exportedAtDisplay'] ?? '—')) ?></strong>
-              </li>
-              <li>
-                <span style="color:var(--text-soft);">Access Mode</span>
-                <span class="status-pill ok">Read-Only Public View</span>
               </li>
             </ul>
           </article>
         </div>
       </section>
     </div>
+<?php endif; ?>
   </main>
 
+<?php if ($hasBackup): ?>
   <!-- Daily Expense Details Modal -->
   <div class="modal-overlay" id="monthModal" role="dialog" aria-modal="true" aria-labelledby="modalMonthTitle" aria-hidden="true">
     <div class="modal-sheet">
@@ -339,9 +385,11 @@ require __DIR__ . '/includes/header.php';
       </div>
     </div>
   </div>
+<?php endif; ?>
 
 <?php
-$extraScripts = '
+if ($hasBackup) {
+    $extraScripts = '
   <script>
     window.__YE2_INITIAL__ = ' . $bootstrapJson . ';
     window.__YE2_API_URL__ = ' . json_encode($apiUrl, JSON_UNESCAPED_SLASHES) . ';
@@ -353,5 +401,12 @@ $extraScripts = '
   <script src="' . e(appUrl('assets/js/animations.js?v=' . rawurlencode($animJsVer))) . '" defer></script>
   <script src="' . e(appUrl('assets/js/app.js?v=' . rawurlencode($jsVer))) . '" defer></script>
 ';
+} else {
+    $extraScripts = '
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js" defer></script>
+  <script src="' . e(appUrl('assets/js/animations.js?v=' . rawurlencode($animJsVer))) . '" defer></script>
+  <script src="' . e(appUrl('assets/js/auth.js?v=' . rawurlencode(assetVersion('assets/js/auth.js')))) . '" defer></script>
+';
+}
 
 require __DIR__ . '/includes/footer.php';

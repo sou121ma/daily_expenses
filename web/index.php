@@ -2,19 +2,36 @@
 declare(strict_types=1);
 
 /**
- * Your Expenses — Public Read-Only Expense Dashboard Homepage
- * Dynamically reads data/Your_Expenses_Backup.json via PHP & api/expenses.php.
+ * Your Expenses (Classic Website) — Public Expense Dashboard Homepage
+ * Uses shared mobile-number session across Classic (/your_expence) & Modern (/your_expence2).
  */
 
 require_once __DIR__ . '/includes/functions.php';
+require_once __DIR__ . '/includes/auth_views.php';
 
 sendSecurityHeaders();
 sendNoCacheHeaders();
 
-$initialPayload = buildExpensesApiPayload();
-$userName = $initialPayload['profile']['fullName'] ?? 'Expense Ledger';
+$loggedInMobile = yeGetLoggedInMobile();
+$loginError = null;
+if ($loggedInMobile === null && !empty($_SESSION['ye_login_error']) && is_string($_SESSION['ye_login_error'])) {
+    $loginError = $_SESSION['ye_login_error'];
+    unset($_SESSION['ye_login_error']);
+}
+
+$initialPayload = $loggedInMobile !== null ? buildExpensesApiPayload($loggedInMobile) : null;
+$hasBackupData = $initialPayload !== null && ($initialPayload['ok'] ?? false);
+$isMissingBackup = $initialPayload !== null && (($initialPayload['status'] ?? '') === 'missing');
+$userName = $hasBackupData
+    ? ((string) ($initialPayload['profile']['fullName'] ?? 'Expense Ledger'))
+    : ($loggedInMobile !== null ? ('Mobile ' . $loggedInMobile) : 'Welcome');
+$backupFileName = $initialPayload !== null
+    ? ((string) ($initialPayload['fileMeta']['fileName'] ?? yeBuildBackupFilename((string) $loggedInMobile)))
+    : '';
+
 $cssVer = assetVersion('assets/css/style.css');
 $jsVer = assetVersion('assets/js/app.js');
+$authJsVer = assetVersion('assets/js/auth.js');
 $cacheToken = getCacheVersionToken();
 ?>
 <!DOCTYPE html>
@@ -42,6 +59,44 @@ $cacheToken = getCacheVersionToken();
 </head>
 <body>
   <div class="ambient-bg" aria-hidden="true"></div>
+
+<?php if ($loggedInMobile === null): ?>
+  <!-- Logged-Out Welcome & Shared Mobile Login Layout -->
+  <div class="classic-auth-page">
+    <header class="classic-auth-topbar">
+      <div class="brand-block" style="padding:0;">
+        <img src="<?= e(appUrl('assets/images/logo.svg')) ?>" alt="Your Expenses Logo">
+        <div>
+          <div class="brand-title">Your Expenses</div>
+          <div class="brand-user">Classic Web Portal v<?= e(YE_WEB_VERSION) ?></div>
+        </div>
+      </div>
+
+      <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+        <a href="<?= e(YE_MODERN_SITE_URL) ?>" class="btn btn-secondary btn-sm">Modern View</a>
+        <a href="<?= e(appUrl('admin/')) ?>" class="btn btn-secondary btn-sm">Admin Panel</a>
+        <button type="button" class="icon-btn" id="themeToggleBtn" aria-label="Toggle light or dark theme" title="Toggle Light / Dark Mode">
+          <svg id="themeIconSun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+          <svg id="themeIconMoon" style="display:none;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <span class="btn-label-desktop" id="themeLabel">Theme</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="classic-auth-main">
+      <?php yeClassicRenderWelcomeLoginView('public', $loginError); ?>
+    </main>
+
+    <footer class="site-footer" style="max-width:1180px; width:100%; margin:0 auto;">
+      <span>Your Expenses Classic Portal v<?= e(YE_WEB_VERSION) ?> &bull; Created by Soumajit Maity</span>
+      <span>Shared Multi-User Session &bull; Individual JSON Backups</span>
+    </footer>
+  </div>
+
+  <script src="<?= e(appUrl('assets/js/auth.js?v=' . $authJsVer)) ?>" defer></script>
+</body>
+</html>
+<?php exit; endif; ?>
 
   <!-- Smooth Initial Page Loader -->
   <div class="page-loader" id="pageLoader" aria-hidden="true">
@@ -85,12 +140,22 @@ $cacheToken = getCacheVersionToken();
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
           <span>About</span>
         </button>
+
+        <a href="<?= e(appUrl('admin/')) ?>" class="nav-item" style="text-decoration:none;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <span>Admin Panel</span>
+        </a>
+
+        <a href="<?= e(YE_MODERN_SITE_URL) ?>" class="nav-item" style="text-decoration:none;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          <span>Modern Website</span>
+        </a>
       </nav>
 
       <div class="sidebar-footer">
         <div class="readonly-pill">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-          <span>Public Read-Only View</span>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+          <span class="mono"><?= e($loggedInMobile) ?></span>
         </div>
         <button type="button" class="btn btn-secondary btn-sm" id="refreshDataBtn">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
@@ -108,7 +173,7 @@ $cacheToken = getCacheVersionToken();
           </button>
           <div class="topbar-heading">
             <h1 class="topbar-title" id="topbarTitle">Dashboard</h1>
-            <p class="topbar-subtitle" id="topbarSubtitle">Synced with Your_Expenses_Backup.json</p>
+            <p class="topbar-subtitle" id="topbarSubtitle">Synced with <?= e($backupFileName) ?></p>
           </div>
         </div>
 
@@ -118,23 +183,32 @@ $cacheToken = getCacheVersionToken();
             <svg id="themeIconMoon" style="display:none;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
             <span class="btn-label-desktop" id="themeLabel">Theme</span>
           </button>
+
+          <a href="<?= e(appUrl('logout.php')) ?>" class="btn btn-logout btn-sm" title="Log out across both Classic and Modern websites">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+            <span>Logout</span>
+          </a>
         </div>
       </header>
 
       <main class="content">
+        <?php if ($isMissingBackup): ?>
+          <?php yeClassicRenderNoBackupOnboardingView($loggedInMobile, false); ?>
+        <?php endif; ?>
+
         <!-- Error / Missing Backup State Container -->
         <div id="globalStateContainer" style="display:none;"></div>
 
         <!-- 1. DASHBOARD VIEW -->
-        <section id="view-dashboard" class="view-section active" aria-label="Dashboard">
+        <section id="view-dashboard" class="view-section <?= $isMissingBackup ? '' : 'active' ?>" aria-label="Dashboard">
           <div class="hero-banner">
             <div class="hero-grid">
               <div>
                 <div class="hero-badge">
-                  <span>Your Expenses v<span id="heroAppVersion">1.1</span></span>
+                  <span>Your Expenses v<span id="heroAppVersion">2.0</span></span>
                 </div>
                 <h2 class="hero-title" id="heroGreeting">Welcome, <?= e($userName) ?></h2>
-                <p class="hero-sub">Real-time read-only overview of your monthly commute, daily lunch, and custom expenses synced directly from your Android backup.</p>
+                <p class="hero-sub">Real-time read-only overview of your monthly commute, daily lunch, and custom expenses synced directly from your personal Android backup.</p>
               </div>
               <div class="hero-meta-pills">
                 <div class="hero-pill">
@@ -309,7 +383,7 @@ $cacheToken = getCacheVersionToken();
           <div class="section-header">
             <div>
               <h2 class="section-title">Interactive Expense Reports</h2>
-              <p class="section-sub">Charts update automatically whenever a new JSON backup is uploaded</p>
+              <p class="section-sub">Charts update automatically whenever you upload a new JSON backup</p>
             </div>
           </div>
 
@@ -382,7 +456,7 @@ $cacheToken = getCacheVersionToken();
           <div class="section-header">
             <div>
               <h2 class="section-title">About Your Expenses</h2>
-              <p class="section-sub">Web dashboard companion for Your Expenses Android App (Version 1.1)</p>
+              <p class="section-sub">Classic Web Dashboard companion for Your Expenses Android App (Version V2.0)</p>
             </div>
           </div>
 
@@ -390,12 +464,13 @@ $cacheToken = getCacheVersionToken();
             <article class="glass-card about-card">
               <h3 style="margin:0 0 8px;">Backup &amp; Profile Overview</h3>
               <p style="margin:0; font-size:0.88rem; color:var(--text-secondary);">
-                This public website displays read-only insights generated directly from the fixed JSON backup file exported by the Your Expenses Android app.
+                This dashboard displays read-only insights generated directly from your individual JSON backup file exported by the Your Expenses Android app.
               </p>
               <ul class="about-list" id="aboutMetaList">
                 <li><span style="color:var(--text-muted);">Account Holder</span><strong id="aboutUserName">—</strong></li>
-                <li><span style="color:var(--text-muted);">App Version</span><strong class="mono" id="aboutAppVersion">1.1</strong></li>
-                <li><span style="color:var(--text-muted);">Backup File</span><strong class="mono">Your_Expenses_Backup.json</strong></li>
+                <li><span style="color:var(--text-muted);">Logged-in Mobile</span><strong class="mono"><?= e($loggedInMobile) ?></strong></li>
+                <li><span style="color:var(--text-muted);">App Version</span><strong class="mono" id="aboutAppVersion">2.0</strong></li>
+                <li><span style="color:var(--text-muted);">Backup File</span><strong class="mono" id="aboutFileName"><?= e($backupFileName) ?></strong></li>
                 <li><span style="color:var(--text-muted);">Last Exported</span><strong class="mono" id="aboutExportedAt">—</strong></li>
                 <li><span style="color:var(--text-muted);">Backup Size</span><strong class="mono" id="aboutFileSize">—</strong></li>
               </ul>
@@ -404,13 +479,13 @@ $cacheToken = getCacheVersionToken();
             <article class="glass-card about-card">
               <h3 style="margin:0 0 8px;">Created by Soumajit Maity</h3>
               <p style="margin:0; font-size:0.88rem; color:var(--text-secondary);">
-                Designed for effortless daily commute, lunch, and custom expense tracking with zero database complexity — powered purely by PHP &amp; JSON.
+                Designed for effortless daily commute, lunch, and custom expense tracking — with shared multi-user access across both Classic and Modern websites.
               </p>
               <ul class="about-list">
                 <li><span style="color:var(--text-muted);">Creator</span><strong>Soumajit Maity</strong></li>
                 <li><span style="color:var(--text-muted);">Contact</span><strong class="mono">7585081578</strong></li>
-                <li><span style="color:var(--text-muted);">Storage Engine</span><strong>JSON File Only (No Database)</strong></li>
-                <li><span style="color:var(--text-muted);">Public Access</span><strong>Read-Only Dashboard</strong></li>
+                <li><span style="color:var(--text-muted);">Storage Engine</span><strong>Individual JSON Files + MySQL Mapping</strong></li>
+                <li><span style="color:var(--text-muted);">Modern Portal</span><a href="<?= e(YE_MODERN_SITE_URL) ?>" style="color:var(--brand-primary); font-weight:700;">Open Modern View</a></li>
               </ul>
               <div class="social-row">
                 <a class="btn btn-secondary btn-sm" href="https://wa.me/917585081578" target="_blank" rel="noopener noreferrer">WhatsApp</a>
@@ -423,8 +498,8 @@ $cacheToken = getCacheVersionToken();
       </main>
 
       <footer class="site-footer">
-        <span>Your Expenses Web Dashboard v<?= e(YE_WEB_VERSION) ?> &bull; Created by Soumajit Maity</span>
-        <span>Read-Only Public View &bull; Powered by JSON</span>
+        <span>Your Expenses Classic Dashboard v<?= e(YE_WEB_VERSION) ?> &bull; Created by Soumajit Maity</span>
+        <span>Logged in as <?= e($loggedInMobile) ?> &bull; Individual JSON Isolation</span>
       </footer>
     </div>
   </div>
@@ -432,11 +507,12 @@ $cacheToken = getCacheVersionToken();
   <!-- Toast Stack -->
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
-  <!-- Initial SSR Bootstrap Payload (prevents extra blank flicker; live refresh fetches api/expenses.php) -->
   <script>
     window.__YE_INITIAL_DATA__ = <?= json_encode($initialPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     window.__YE_CACHE_TOKEN__ = <?= json_encode($cacheToken) ?>;
     window.__YE_API_URL__ = <?= json_encode(appUrl('api/expenses.php')) ?>;
+    window.__YE_LOGIN_URL__ = <?= json_encode(appUrl('')) ?>;
+    window.__YE_HAS_ONBOARDING__ = <?= $isMissingBackup ? 'true' : 'false' ?>;
   </script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
   <script src="<?= e(appUrl('assets/js/app.js?v=' . $jsVer)) ?>" defer></script>

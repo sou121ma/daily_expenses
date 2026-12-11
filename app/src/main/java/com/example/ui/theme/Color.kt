@@ -62,3 +62,15 @@ val InstagramRose = Color(0xFFD62976)
 val DeepForestHeroStart = Color(0xFF0A362D)
 val DeepForestHeroEnd = Color(0xFF135D4E)
 val WarmGoldAccent = Color(0xFFE8B84B)
+
+// Website access card palettes (Modern View & Classic View)
+val ModernViewStart = Color(0xFF1A1446)
+val ModernViewMid = Color(0xFF3B1D7A)
+val ModernViewEnd = Color(0xFF0E6A85)
+val ModernViewAccent = Color(0xFF38BDF8)
+
+val ClassicViewStart = Color(0xFF0A362D)
+val ClassicViewMid = Color(0xFF125A4B)
+val ClassicViewEnd = Color(0xFF1F6E5D)
+val ClassicViewAccent = Color(0xFFE8B84B)
+

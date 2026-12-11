@@ -174,21 +174,31 @@
   // ---------- Empty / Error State Handling ----------
   function renderGlobalErrorOrEmpty(payload) {
     const container = document.getElementById('globalStateContainer');
+    const onboarding = document.getElementById('noBackupOnboarding');
     const sections = document.querySelectorAll('.view-section');
 
     if (payload && payload.ok) {
       if (container) container.style.display = 'none';
+      if (onboarding) onboarding.style.display = 'none';
       return false;
     }
 
     sections.forEach(function (s) { s.classList.remove('active'); });
+
+    // If server rendered the rich Banglish No-Backup Onboarding view, keep it visible
+    if (payload && payload.status === 'missing' && onboarding) {
+      onboarding.style.display = 'block';
+      if (container) container.style.display = 'none';
+      return true;
+    }
+
     if (!container) return true;
 
     const isMissing = !payload || payload.status === 'missing' || payload.status === 'empty';
     const title = isMissing ? 'No Expense Backup Uploaded Yet' : 'Unable to Load Expense Backup';
     const desc = (payload && payload.error)
       ? payload.error
-      : 'Please upload a valid Your_Expenses_Backup.json file from the Admin Panel.';
+      : 'Please upload a valid Your Expenses JSON backup file from the Admin Panel.';
 
     container.style.display = 'block';
     container.innerHTML =
@@ -337,7 +347,8 @@
       if (el) el.textContent = val;
     };
     setText('aboutUserName', userName);
-    setText('aboutAppVersion', payload.meta?.appVersion || '1.1');
+    setText('aboutAppVersion', payload.meta?.appVersion || '2.0');
+    setText('aboutFileName', payload.fileMeta?.fileName || 'Your_Expenses_Backup.json');
     setText('aboutExportedAt', payload.meta?.exportedAtDisplay || '—');
     setText('aboutFileSize', payload.fileMeta?.sizeFormatted || '0 B');
 
@@ -792,16 +803,21 @@
       const apiBase = window.__YE_API_URL__ || 'api/expenses.php';
       const sep = apiBase.includes('?') ? '&' : '?';
       const res = await fetch(apiBase + sep + '_t=' + Date.now(), {
+        credentials: 'same-origin',
         cache: 'no-store',
         headers: { 'Accept': 'application/json' }
       });
+      if (res.status === 401) {
+        window.location.href = window.__YE_LOGIN_URL__ || './';
+        return;
+      }
       const json = await res.json();
       state.data = json;
       renderDashboardAndLists();
       renderAllCharts();
       if (notify) {
         if (json.ok) {
-          showToast('Data Refreshed', 'Loaded the latest records from Your_Expenses_Backup.json.', 'success');
+          showToast('Data Refreshed', 'Loaded your latest expense records.', 'success');
         } else {
           showToast('Notice', json.error || 'Backup file unavailable.', 'error');
         }

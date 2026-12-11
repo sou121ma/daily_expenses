@@ -3,18 +3,22 @@ declare(strict_types=1);
 
 /**
  * Your Expenses 2.0 — Reusable HTML Head, Cosmic Background, Preloader & Responsive Navbar
+ * Includes top-right Logout button whenever a user is logged into the shared session.
  */
 
 $pageTitle = $pageTitle ?? 'Your Expenses 2.0';
 $pageMode = $pageMode ?? 'public';
 $userName = isset($userName) && trim((string) $userName) !== '' ? trim((string) $userName) : 'Personal Dashboard';
 $showPreloader = $showPreloader ?? ($pageMode === 'public');
+$loggedInMobile = $loggedInMobile ?? yeGetLoggedInMobile();
+$isLoggedIn = ($loggedInMobile !== null);
 
 $cssVer = assetVersion('assets/css/style.css');
 $adminCssVer = $pageMode === 'admin' ? assetVersion('assets/css/admin.css') : '';
 $logoUrl = appUrl('assets/images/logo.svg');
 $faviconUrl = appUrl('assets/icons/favicon.svg');
 $homeUrl = appUrl('');
+$logoutUrl = appUrl('logout.php');
 ?>
 <!DOCTYPE html>
 <html lang="en" data-theme="dark">
@@ -22,7 +26,7 @@ $homeUrl = appUrl('');
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#050816">
-  <meta name="description" content="Your Expenses 2.0 — Premium animated personal expense management dashboard synced with Your Expenses v1.1 JSON backup.">
+  <meta name="description" content="Your Expenses 2.0 — Premium animated personal expense management dashboard synced with Your Expenses Android App JSON backups.">
   <title><?= e($pageTitle) ?></title>
   <link rel="icon" type="image/svg+xml" href="<?= e($faviconUrl) ?>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -44,7 +48,7 @@ $homeUrl = appUrl('');
   <link rel="stylesheet" href="<?= e(appUrl('assets/css/admin.css?v=' . rawurlencode($adminCssVer))) ?>">
 <?php endif; ?>
 </head>
-<body data-page="<?= e($pageMode) ?>">
+<body data-page="<?= e($pageMode) ?>" data-auth="<?= $isLoggedIn ? 'in' : 'out' ?>">
   <!-- Animated Cosmic Gradient Orbs + Particle Canvas -->
   <div class="cosmos-bg" aria-hidden="true">
     <div class="orb orb-1"></div>
@@ -75,19 +79,26 @@ $homeUrl = appUrl('');
       </a>
 
       <nav class="nav-links" aria-label="Primary Navigation">
-<?php if ($pageMode === 'public'): ?>
+<?php if ($isLoggedIn && $pageMode === 'public'): ?>
         <a class="nav-link active" href="#dashboard">Dashboard</a>
         <a class="nav-link" href="#months">Monthly Expenses</a>
         <a class="nav-link" href="#reports">Reports</a>
-        <a class="nav-link" href="#about">About</a>
-<?php else: ?>
-        <a class="nav-link" href="<?= e($homeUrl) ?>">Public Dashboard</a>
+        <a class="nav-link" href="<?= e(appUrl('admin/')) ?>">Admin Panel</a>
+        <a class="nav-link" href="<?= e(YE_CLASSIC_SITE_URL) ?>">Classic View</a>
+<?php elseif ($isLoggedIn && $pageMode === 'admin'): ?>
+        <a class="nav-link" href="<?= e($homeUrl) ?>">Modern Dashboard</a>
         <a class="nav-link active" href="<?= e(appUrl('admin/')) ?>">Admin Panel</a>
+        <a class="nav-link" href="<?= e(YE_CLASSIC_SITE_URL) ?>">Classic View</a>
+<?php else: ?>
+        <a class="nav-link active" href="<?= e($homeUrl) ?>">Modern View</a>
+        <a class="nav-link" href="<?= e(YE_CLASSIC_SITE_URL) ?>">Classic View</a>
+        <a class="nav-link" href="<?= e(appUrl('admin/')) ?>">Admin Panel</a>
 <?php endif; ?>
       </nav>
 
       <div class="nav-actions">
-<?php if ($pageMode === 'public'): ?>
+<?php if ($isLoggedIn): ?>
+  <?php if ($pageMode === 'public'): ?>
         <button type="button" class="icon-pill-btn" id="refreshDataBtn" title="Refresh live JSON data" aria-label="Refresh live JSON data">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
@@ -97,7 +108,7 @@ $homeUrl = appUrl('');
           </svg>
           <span class="hide-xs">Sync</span>
         </button>
-<?php else: ?>
+  <?php else: ?>
         <a class="icon-pill-btn" href="<?= e($homeUrl) ?>" title="Open Public Website" style="text-decoration:none;">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
@@ -106,6 +117,7 @@ $homeUrl = appUrl('');
           </svg>
           <span class="hide-xs">Live Site</span>
         </a>
+  <?php endif; ?>
 <?php endif; ?>
 
         <button type="button" class="icon-pill-btn" id="themeToggle" title="Toggle Dark / Light Theme" aria-label="Toggle Dark or Light Theme">
@@ -118,6 +130,19 @@ $homeUrl = appUrl('');
             <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
           </svg>
         </button>
+
+<?php if ($isLoggedIn): ?>
+        <form method="POST" action="<?= e($logoutUrl) ?>" style="display:inline;margin:0;">
+          <button type="submit" class="icon-pill-btn logout-pill-btn" id="headerLogoutBtn" title="Logout from Modern & Classic websites" aria-label="Logout">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+              <polyline points="16 17 21 12 16 7"/>
+              <line x1="21" y1="12" x2="9" y2="12"/>
+            </svg>
+            <span class="hide-xs">Logout</span>
+          </button>
+        </form>
+<?php endif; ?>
 
         <button type="button" class="icon-pill-btn mobile-toggle" id="mobileMenuBtn" aria-label="Open menu" aria-expanded="false" aria-controls="mobileDrawer">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -132,13 +157,21 @@ $homeUrl = appUrl('');
 
   <!-- Mobile Animated Navigation Drawer -->
   <nav class="mobile-drawer" id="mobileDrawer" aria-label="Mobile Navigation">
-<?php if ($pageMode === 'public'): ?>
+<?php if ($isLoggedIn && $pageMode === 'public'): ?>
     <a class="nav-link active" href="#dashboard">Dashboard</a>
     <a class="nav-link" href="#months">Monthly Expenses</a>
     <a class="nav-link" href="#reports">Reports &amp; Charts</a>
-    <a class="nav-link" href="#about">About</a>
-<?php else: ?>
-    <a class="nav-link" href="<?= e($homeUrl) ?>">View Public Dashboard</a>
+    <a class="nav-link" href="<?= e(appUrl('admin/')) ?>">Admin Panel</a>
+    <a class="nav-link" href="<?= e(YE_CLASSIC_SITE_URL) ?>">Classic Website</a>
+    <a class="nav-link" href="<?= e($logoutUrl) ?>" style="color:var(--rose);">Logout (<?= e($loggedInMobile) ?>)</a>
+<?php elseif ($isLoggedIn && $pageMode === 'admin'): ?>
+    <a class="nav-link" href="<?= e($homeUrl) ?>">View Modern Dashboard</a>
     <a class="nav-link active" href="<?= e(appUrl('admin/')) ?>">Admin Panel</a>
+    <a class="nav-link" href="<?= e(YE_CLASSIC_SITE_URL) ?>">Classic Website</a>
+    <a class="nav-link" href="<?= e($logoutUrl) ?>" style="color:var(--rose);">Logout (<?= e($loggedInMobile) ?>)</a>
+<?php else: ?>
+    <a class="nav-link active" href="<?= e($homeUrl) ?>">Modern Website</a>
+    <a class="nav-link" href="<?= e(YE_CLASSIC_SITE_URL) ?>">Classic Website</a>
+    <a class="nav-link" href="<?= e(appUrl('admin/')) ?>">Admin Panel</a>
 <?php endif; ?>
   </nav>

@@ -2,8 +2,8 @@
 declare(strict_types=1);
 
 /**
- * Your Expenses 2.0 — Admin AJAX Upload & Atomic Replacement Endpoint
- * Always saves validated upload as /data/Your_Expenses_Backup.json (max 12 MB).
+ * Your Expenses 2.0 — Admin AJAX Upload, Individual Backup Replacement & DB Mapping Upsert
+ * Strictly derives filename from logged-in session mobile: <mobile>_Your_Expenses_Backup.json
  */
 
 require_once dirname(__DIR__) . '/includes/functions.php';
@@ -13,6 +13,15 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
         'ok' => false,
         'error' => 'Invalid request method. Use POST to upload a backup JSON file.',
     ], 405);
+}
+
+$mobile = yeGetLoggedInMobile();
+if ($mobile === null) {
+    sendJsonResponse([
+        'ok' => false,
+        'status' => 'unauthenticated',
+        'error' => 'Session expired. Please login with your mobile number to upload your backup.',
+    ], 401);
 }
 
 if (!isset($_FILES['backup_file']) || !is_array($_FILES['backup_file'])) {
@@ -90,22 +99,24 @@ if (!$check['valid']) {
     ], 422);
 }
 
-// 4-5: Write to temporary file and atomically replace data/Your_Expenses_Backup.json
-$replace = atomicReplaceBackup($rawJson);
+// 4-5: Atomically save <mobile>_Your_Expenses_Backup.json & upsert MySQL mapping
+$replace = atomicReplaceUserBackup($mobile, $rawJson);
 if (!$replace['ok']) {
     sendJsonResponse([
         'ok' => false,
-        'error' => $replace['error'] ?? 'Could not replace backup file on server.',
+        'error' => $replace['error'] ?? 'Could not save your backup file on the server.',
     ], 500);
 }
 
-// Rebuild fresh analytics payload and cache stats
-$fresh = buildExpensesPayload();
+$savedFileName = (string) ($replace['fileName'] ?? yeBuildBackupFilename($mobile));
+$fresh = buildExpensesPayload($mobile);
 $cache = getCacheStats();
 
 sendJsonResponse([
     'ok' => true,
-    'message' => 'Backup validated and saved as Your_Expenses_Backup.json! Website data is now live.',
+    'message' => "Backup validated & saved as {$savedFileName}! Both Modern & Classic websites are now live.",
+    'fileName' => $savedFileName,
+    'downloadUrl' => appUrl('admin/download.php'),
     'fileMeta' => $fresh['fileMeta'],
     'meta' => $fresh['meta'],
     'profile' => $fresh['profile'],

@@ -19,14 +19,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -56,12 +55,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -78,13 +76,13 @@ import com.example.ui.components.AppIcons
 import com.example.ui.components.BackupRestoreSection
 import com.example.ui.components.ClearStorageConfirmationDialog
 import com.example.ui.components.CreatorFooter
-import com.example.ui.components.ExpenseOverviewSection
+import com.example.ui.components.FirstTimeInstructionsSection
 import com.example.ui.components.RestoreBackupConfirmationDialog
 import com.example.ui.components.StorageCacheSection
-import com.example.ui.theme.DeepForestHeroEnd
-import com.example.ui.theme.DeepForestHeroStart
+import com.example.ui.components.WebsiteAccessCardsSection
+import com.example.ui.components.shouldShowFirstTimeInstructions
 import com.example.ui.theme.JetBrainsMonoFamily
-import com.example.ui.theme.WarmGoldAccent
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -111,7 +109,6 @@ fun DashboardScreen(
 ) {
     val todayInfo = DateAndCurrencyUtils.currentDateInfo()
     val currentMonthInfo = DateAndCurrencyUtils.currentMonthOf(todayInfo.year, todayInfo.month)
-    val previousMonthInfo = DateAndCurrencyUtils.previousMonthOf(todayInfo.year, todayInfo.month)
 
     var selectedNewMonth by remember { mutableIntStateOf(todayInfo.month) }
     var selectedNewYear by remember { mutableIntStateOf(todayInfo.year) }
@@ -120,21 +117,20 @@ fun DashboardScreen(
     var showClearStorageDialog by remember { mutableStateOf(false) }
     var monthPendingDelete by remember { mutableStateOf<ExpenseMonth?>(null) }
 
-    val monthsList = (monthsState as? UiState.Success)?.data ?: emptyList()
-    val existingCurrentMonth = monthsList.firstOrNull { it.id == currentMonthInfo.monthId }
-    val existingPreviousMonth = monthsList.firstOrNull { it.id == previousMonthInfo.monthId }
+    val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
 
-    val currentMonthTotal = monthTotals[currentMonthInfo.monthId] ?: 0.0
-    val previousMonthTotal = monthTotals[previousMonthInfo.monthId] ?: 0.0
+    val monthsList = (monthsState as? UiState.Success)?.data ?: emptyList()
+    val showFirstTimeGuide = monthsState is UiState.Success &&
+        shouldShowFirstTimeInstructions(monthsState.data.size)
 
     val previewMonthName = DateAndCurrencyUtils.monthName(selectedNewMonth)
     val previewDaysCount = DateAndCurrencyUtils.daysInMonth(selectedNewYear, selectedNewMonth)
-    val previewFileName = DateAndCurrencyUtils.buildCsvFileName(previewMonthName, selectedNewYear)
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            // 1. App Header: Your Expenses, Saved User Name, Edit Profile option
+            // 1. Lightweight App Header: App Name, User Name, Profile Update button
             TopAppBar(
                 title = {
                     Column {
@@ -190,55 +186,33 @@ fun DashboardScreen(
             contentAlignment = Alignment.TopCenter
         ) {
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = 840.dp),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // 2. Current Month Information (Month name, Total days, Current date)
-                item(key = "current_month_hero") {
-                    CurrentMonthHeroCard(
-                        todayInfo = todayInfo,
-                        hasCurrentMonthSheet = existingCurrentMonth != null,
-                        isSaving = isSaving,
-                        onOpenOrCreateCurrentMonth = {
-                            if (existingCurrentMonth != null) {
-                                onOpenMonth(existingCurrentMonth)
-                            } else {
-                                onAddMonth(todayInfo.year, todayInfo.month)
+                // 2. Primary Home Page Cards: Modern Website View & Classic Website View
+                item(key = "website_access_cards") {
+                    WebsiteAccessCardsSection(onNotifyMessage = onNotifyMessage)
+                }
+
+                // 3. Conditional First-Time User Instructions (ONLY when zero months exist)
+                item(key = "first_time_instructions") {
+                    FirstTimeInstructionsSection(
+                        visible = showFirstTimeGuide,
+                        isBackupBusy = isBackupBusy,
+                        onRestoreExistingBackup = onRestoreBackup,
+                        onCreateNewMonthClick = {
+                            coroutineScope.launch {
+                                listState.animateScrollToItem(index = 2)
                             }
                         }
                     )
                 }
 
-                // 3. Dashboard – Expense Overview (Previous Month + Current Month)
-                item(key = "expense_overview") {
-                    ExpenseOverviewSection(
-                        previousMonthInfo = previousMonthInfo,
-                        currentMonthInfo = currentMonthInfo,
-                        previousMonthRecord = existingPreviousMonth,
-                        currentMonthRecord = existingCurrentMonth,
-                        previousMonthTotal = previousMonthTotal,
-                        currentMonthTotal = currentMonthTotal,
-                        onOpenPreviousMonth = {
-                            if (existingPreviousMonth != null) {
-                                onOpenMonth(existingPreviousMonth)
-                            } else {
-                                onNotifyMessage("No saved monthly sheet for ${previousMonthInfo.monthName} ${previousMonthInfo.year}.")
-                            }
-                        },
-                        onOpenCurrentMonth = {
-                            if (existingCurrentMonth != null) {
-                                onOpenMonth(existingCurrentMonth)
-                            } else {
-                                onNotifyMessage("No saved monthly sheet for ${currentMonthInfo.monthName} ${currentMonthInfo.year} yet. Tap 'Start This Month' above.")
-                            }
-                        }
-                    )
-                }
-
-                // 4. Add New Month Section
+                // 4. Add New Month Section (নতুন মাস তৈরি করুন)
                 item(key = "add_new_month_card") {
                     Card(
                         modifier = Modifier
@@ -374,7 +348,7 @@ fun DashboardScreen(
 
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -388,22 +362,11 @@ fun DashboardScreen(
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(18.dp)
                                     )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "$previewMonthName $selectedNewYear • $previewDaysCount Days",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = "YourExpenses/$previewFileName",
-                                            style = MaterialTheme.typography.bodySmall.copy(
-                                                fontFamily = JetBrainsMonoFamily
-                                            ),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
+                                    Text(
+                                        text = "$previewMonthName $selectedNewYear • $previewDaysCount দিন",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
                                 }
                             }
 
@@ -436,7 +399,7 @@ fun DashboardScreen(
                     }
                 }
 
-                // 5. Monthly Expense Files Header & List
+                // 5. Monthly Expense Files Header & Lightweight List
                 item(key = "months_header") {
                     Row(
                         modifier = Modifier
@@ -456,7 +419,7 @@ fun DashboardScreen(
                                 color = MaterialTheme.colorScheme.primaryContainer
                             ) {
                                 Text(
-                                    text = "${monthsList.size} ${if (monthsList.size == 1) "file" else "files"}",
+                                    text = "${monthsList.size} ${if (monthsList.size == 1) "মাস" else "মাস"}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -552,7 +515,7 @@ fun DashboardScreen(
                     )
                 }
 
-                // 7. Storage & Cache Management
+                // 7. Settings: Storage & Cache Management
                 item(key = "storage_cache") {
                     StorageCacheSection(
                         storageInfo = storageInfo,
@@ -561,7 +524,7 @@ fun DashboardScreen(
                     )
                 }
 
-                // 8. Existing Footer (Created by Soumajit Maity + Social + Helps Me UPI)
+                // 8. Creator Footer
                 item(key = "creator_footer") {
                     CreatorFooter()
                 }
@@ -640,95 +603,6 @@ fun DashboardScreen(
 }
 
 @Composable
-private fun CurrentMonthHeroCard(
-    todayInfo: DateAndCurrencyUtils.CurrentDateInfo,
-    hasCurrentMonthSheet: Boolean,
-    isSaving: Boolean,
-    onOpenOrCreateCurrentMonth: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(DeepForestHeroStart, DeepForestHeroEnd)
-                )
-            )
-            .padding(20.dp)
-            .testTag("current_month_hero_card")
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = Color.White.copy(alpha = 0.14f)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.DateRange,
-                        contentDescription = null,
-                        tint = WarmGoldAccent,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.dashboard_current_month_label),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = WarmGoldAccent,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-
-            Text(
-                text = "${todayInfo.monthName} ${todayInfo.year}",
-                style = MaterialTheme.typography.displaySmall,
-                color = Color.White,
-                modifier = Modifier.testTag("current_month_year_text")
-            )
-
-            Text(
-                text = "Today: ${todayInfo.formattedToday}",
-                style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.85f)
-            )
-
-            Button(
-                onClick = onOpenOrCreateCurrentMonth,
-                enabled = !isSaving,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .testTag("hero_current_month_cta"),
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = WarmGoldAccent,
-                    contentColor = DeepForestHeroStart
-                )
-            ) {
-                Text(
-                    text = if (hasCurrentMonthSheet) {
-                        stringResource(R.string.dashboard_open_current_month)
-                    } else {
-                        stringResource(R.string.dashboard_create_current_month)
-                    },
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun MonthFileCard(
     month: ExpenseMonth,
     monthTotal: Double,
@@ -795,7 +669,7 @@ private fun MonthFileCard(
                             color = MaterialTheme.colorScheme.primaryContainer
                         ) {
                             Text(
-                                text = "Current",
+                                text = "চলতি মাস",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
@@ -804,21 +678,12 @@ private fun MonthFileCard(
                     }
                 }
                 Text(
-                    text = "${month.daysInMonth} Days • Total: ${DateAndCurrencyUtils.formatInr(monthTotal)}",
+                    text = "মোট খরচ: ${DateAndCurrencyUtils.formatInr(monthTotal)}",
                     style = MaterialTheme.typography.bodySmall.copy(
                         fontFamily = JetBrainsMonoFamily,
                         fontWeight = FontWeight.SemiBold
                     ),
                     color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = "YourExpenses/${month.fileName}",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = JetBrainsMonoFamily
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
                 )
             }
 
@@ -847,7 +712,7 @@ private fun EmptyMonthsPlaceholder() {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(28.dp),
+                .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -855,7 +720,7 @@ private fun EmptyMonthsPlaceholder() {
                 imageVector = AppIcons.Folder,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
-                modifier = Modifier.size(40.dp)
+                modifier = Modifier.size(38.dp)
             )
             Text(
                 text = stringResource(R.string.dashboard_no_months_title),

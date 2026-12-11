@@ -50,9 +50,33 @@ class YourExpensesRobolectricTest {
     }
 
     @Test
-    fun `app version metadata is updated to version 1_1`() {
-        assertEquals("1.1", BuildConfig.VERSION_NAME)
-        assertEquals(2, BuildConfig.VERSION_CODE)
+    fun `app version metadata is updated to version V2_0`() {
+        assertEquals("V2.0", BuildConfig.VERSION_NAME)
+        assertEquals(3, BuildConfig.VERSION_CODE)
+    }
+
+    @Test
+    fun `first time instructions appear only when zero months exist and hide after month creation or restore`() = runTest {
+        repository.saveProfile("Soumajit Maity", "7585081578").getOrThrow()
+
+        // Newly registered user with zero months -> show first-time instructions
+        val initialMonths = repository.observeMonths().first()
+        assertTrue(com.example.ui.components.shouldShowFirstTimeInstructions(initialMonths.size))
+
+        // Creating a month immediately hides instructions
+        val dec = repository.createMonth(2026, 12, context).getOrThrow()
+        val afterCreate = repository.observeMonths().first()
+        assertFalse(com.example.ui.components.shouldShowFirstTimeInstructions(afterCreate.size))
+
+        // Verify website URL constants match configured Modern & Classic endpoints
+        assertEquals("https://sou121ma.thsite.top/your_expence2", com.example.ui.components.WebsiteUrls.MODERN_VIEW)
+        assertEquals("https://sou121ma.thsite.top/your_expence2/admin", com.example.ui.components.WebsiteUrls.MODERN_ADMIN)
+        assertEquals("https://sou121ma.thsite.top/your_expence", com.example.ui.components.WebsiteUrls.CLASSIC_VIEW)
+        assertEquals("https://sou121ma.thsite.top/your_expence/admin", com.example.ui.components.WebsiteUrls.CLASSIC_ADMIN)
+
+        // Delete month -> zero months again -> instructions re-eligible until restored
+        repository.deleteMonth(dec, context).getOrThrow()
+        assertTrue(com.example.ui.components.shouldShowFirstTimeInstructions(repository.observeMonths().first().size))
     }
 
     @Test

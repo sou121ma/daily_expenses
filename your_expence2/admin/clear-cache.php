@@ -3,7 +3,8 @@ declare(strict_types=1);
 
 /**
  * Your Expenses 2.0 — Admin AJAX Clear Cache Endpoint
- * Safely deletes temporary files inside /cache only and returns deleted file count.
+ * Safely deletes temporary files inside your_expence2/cache/ only.
+ * Never touches shared user JSON backups or shared PHP sessions.
  */
 
 require_once dirname(__DIR__) . '/includes/functions.php';
@@ -15,17 +16,25 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
     ], 405);
 }
 
+$mobile = yeGetLoggedInMobile();
+if ($mobile === null) {
+    sendJsonResponse([
+        'ok' => false,
+        'status' => 'unauthenticated',
+        'error' => 'Please login with your mobile number first.',
+    ], 401);
+}
+
 $result = clearTemporaryCache();
 $deletedCount = (int) $result['deletedCount'];
 
-// Immediately warm the derived summary cache so temporary content is freshly regenerated
-$freshPayload = buildExpensesPayload();
+$freshPayload = buildExpensesPayload($mobile);
 $updatedCache = getCacheStats();
 
 sendJsonResponse([
     'ok' => $result['ok'],
     'message' => $result['ok']
-        ? "Cleared {$deletedCount} temporary cache " . ($deletedCount === 1 ? 'file' : 'files') . " ({$result['clearedFormatted']} freed) and refreshed live data cache. Your_Expenses_Backup.json remains untouched."
+        ? "Cleared {$deletedCount} temporary cache " . ($deletedCount === 1 ? 'file' : 'files') . " ({$result['clearedFormatted']} freed). All user backup files & sessions remain untouched."
         : ($result['error'] ?? 'Cache clearing finished with warnings.'),
     'deletedCount' => $deletedCount,
     'clearedBytes' => $result['clearedBytes'],

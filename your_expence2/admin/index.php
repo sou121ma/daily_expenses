@@ -2,38 +2,74 @@
 declare(strict_types=1);
 
 /**
- * Your Expenses 2.0 — Redesigned Password-Free Admin Panel
+ * Your Expenses 2.0 — Multi-User Session-Protected Admin Panel
  * URL: https://sou121ma.thsite.top/your_expence2/admin
- * - No login, no password, no authentication.
- * - 8 animated status & metric cards including Current Month Expenses.
- * - Drag-and-drop JSON upload (max 12 MB) with progress animation, confirmation, and atomic replacement.
- * - Safe temporary /cache management with confirmation modal and animated clearing state.
+ * - Logged out: Shows shared Mobile Number Login & Welcome intro
+ * - Logged in:
+ *   - 8 animated status & metric cards for THIS user's backup
+ *   - Drag-and-drop JSON upload (max 12 MB) saving <mobile>_Your_Expenses_Backup.json + DB upsert
+ *   - "Download My Current Backup" button for lossless restore in Android app
+ *   - Banglish No-Backup Onboarding when no backup exists yet
+ *   - Safe temporary /cache management
  */
 
 require_once dirname(__DIR__) . '/includes/functions.php';
+require_once dirname(__DIR__) . '/includes/auth_views.php';
 
 sendSecurityHeaders();
 sendNoCacheHeaders();
+yeStartSharedSession();
 
-$payload = buildExpensesPayload();
+$loggedInMobile = yeGetLoggedInMobile();
+$loginError = null;
+if (isset($_SESSION['ye_login_error']) && is_string($_SESSION['ye_login_error'])) {
+    $loginError = $_SESSION['ye_login_error'];
+    unset($_SESSION['ye_login_error']);
+}
+
+$animJsVer = assetVersion('assets/js/animations.js');
+
+if ($loggedInMobile === null) {
+    $pageTitle = YE2_APP_NAME . ' 2.0 — Admin Login';
+    $pageMode = 'admin';
+    $userName = 'Admin Panel Login';
+    $showPreloader = false;
+
+    require dirname(__DIR__) . '/includes/header.php';
+?>
+  <main class="container" id="top">
+    <?php ye2RenderWelcomeLoginView('admin', $loginError); ?>
+  </main>
+<?php
+    $extraScripts = '
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js" defer></script>
+  <script src="' . e(appUrl('assets/js/animations.js?v=' . rawurlencode($animJsVer))) . '" defer></script>
+  <script src="' . e(appUrl('assets/js/auth.js?v=' . rawurlencode(assetVersion('assets/js/auth.js')))) . '" defer></script>
+';
+    require dirname(__DIR__) . '/includes/footer.php';
+    exit;
+}
+
+$payload = buildExpensesPayload($loggedInMobile);
 $fileMeta = $payload['fileMeta'] ?? [];
 $summary = $payload['summary'] ?? [];
 $currentMonth = $summary['currentMonth'] ?? ['label' => date('F Y'), 'total' => 0.0, 'entryCount' => 0, 'existsInBackup' => false];
 $cacheStats = getCacheStats();
 $isOk = !empty($payload['ok']);
+$userFileName = (string) ($fileMeta['fileName'] ?? yeBuildBackupFilename($loggedInMobile));
 
 $profileName = isset($payload['profile']['fullName']) && is_string($payload['profile']['fullName'])
     ? $payload['profile']['fullName']
-    : 'Admin Control Center';
+    : ('Mobile: ' . $loggedInMobile);
 
 $pageTitle = YE2_APP_NAME . ' 2.0 — Admin Panel';
 $pageMode = 'admin';
 $userName = $profileName . ' • Admin';
 $showPreloader = false;
 
-$animJsVer = assetVersion('assets/js/animations.js');
 $adminJsVer = assetVersion('assets/js/admin.js');
 $uploadUrl = appUrl('admin/upload.php');
+$downloadUrl = appUrl('admin/download.php');
 $clearCacheUrl = appUrl('admin/clear-cache.php');
 
 require dirname(__DIR__) . '/includes/header.php';
@@ -46,20 +82,28 @@ require dirname(__DIR__) . '/includes/header.php';
         <div>
           <div class="eyebrow" style="margin-bottom:10px;">
             <span class="eyebrow-dot"></span>
-            <span>Your Expenses 2.0 Admin &bull; Direct Access</span>
+            <span>Your Expenses 2.0 Admin &bull; Mobile: <?= e($loggedInMobile) ?></span>
           </div>
           <h1 class="hero-title" style="font-size:clamp(1.55rem,3vw,2.25rem);margin-bottom:6px;">
             Backup &amp; Cache <span class="gradient-text">Control Center</span>
           </h1>
           <p class="hero-desc" style="margin-bottom:0;">
-            Upload a JSON backup exported from <strong>Your Expenses (v1.1)</strong> to replace <code class="mono">data/Your_Expenses_Backup.json</code> atomically and refresh all public stats, months, and charts.
+            Upload a JSON backup exported from <strong>Your Expenses Android App</strong> to update your personal file <code class="mono"><?= e($userFileName) ?></code> and sync both Modern &amp; Classic websites instantly.
           </p>
         </div>
 
         <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
           <span class="status-pill <?= $isOk ? 'ok' : 'err' ?>" id="adminWebsiteStatusPill">
-            <?= $isOk ? 'Website Active' : 'Awaiting Valid Backup' ?>
+            <?= $isOk ? 'Backup Active' : 'No Backup Uploaded' ?>
           </span>
+          <a class="btn btn-glass btn-sm" id="downloadMyBackupBtn" href="<?= e($downloadUrl) ?>" style="<?= $isOk ? '' : 'display:none;' ?>">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="7 10 12 15 17 10"/>
+              <line x1="12" y1="15" x2="12" y2="3"/>
+            </svg>
+            Download My Current Backup
+          </a>
           <a class="btn btn-neon btn-sm js-magnetic" href="<?= e(appUrl('')) ?>">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>
@@ -70,17 +114,23 @@ require dirname(__DIR__) . '/includes/header.php';
       </div>
     </section>
 
+<?php if (!$isOk): ?>
+    <div id="adminOnboardingWrap" style="margin-bottom:24px;">
+      <?php ye2RenderNoBackupOnboardingView($loggedInMobile, true); ?>
+    </div>
+<?php endif; ?>
+
     <!-- 8 Animated Admin Dashboard Summary Cards -->
     <section class="admin-kpi-grid" aria-label="Admin Dashboard Metrics">
       <article class="glass glass-hover admin-kpi-card js-tilt" data-reveal>
         <div class="stat-top">
-          <span class="stat-label">Website Status</span>
+          <span class="stat-label">Logged-In Mobile</span>
           <span class="stat-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
           </span>
         </div>
-        <div class="admin-kpi-val" id="metricWebsiteStatus"><?= $isOk ? 'Online &amp; Active' : 'Needs Backup' ?></div>
-        <div class="stat-foot">Independent /your_expence2 site</div>
+        <div class="admin-kpi-val mono" id="metricWebsiteStatus"><?= e($loggedInMobile) ?></div>
+        <div class="stat-foot">Shared across Modern &amp; Classic</div>
       </article>
 
       <article class="glass glass-hover admin-kpi-card js-tilt" data-reveal>
@@ -90,19 +140,19 @@ require dirname(__DIR__) . '/includes/header.php';
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
           </span>
         </div>
-        <div class="admin-kpi-val" id="metricBackupStatus"><?= $isOk ? 'Valid Schema' : 'Invalid / Missing' ?></div>
-        <div class="stat-foot" id="metricBackupSub"><?= $isOk ? 'Profile &amp; months verified' : e((string) ($payload['error'] ?? 'Upload JSON backup')) ?></div>
+        <div class="admin-kpi-val" id="metricBackupStatus"><?= $isOk ? 'Valid Schema' : 'Awaiting Upload' ?></div>
+        <div class="stat-foot" id="metricBackupSub"><?= $isOk ? 'Profile &amp; months verified' : 'Upload JSON backup below' ?></div>
       </article>
 
       <article class="glass glass-hover admin-kpi-card js-tilt" data-reveal>
         <div class="stat-top">
-          <span class="stat-label">Backup Filename</span>
+          <span class="stat-label">Personal Backup File</span>
           <span class="stat-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
           </span>
         </div>
-        <div class="admin-kpi-val mono" id="infoFileName" style="font-size:0.96rem;"><?= e((string) ($fileMeta['fileName'] ?? YE2_BACKUP_FILENAME)) ?></div>
-        <div class="stat-foot">Fixed single backup file</div>
+        <div class="admin-kpi-val mono" id="infoFileName" style="font-size:0.86rem;word-break:break-all;"><?= e($userFileName) ?></div>
+        <div class="stat-foot">Private per-user JSON file</div>
       </article>
 
       <article class="glass glass-hover admin-kpi-card js-tilt" data-reveal>
@@ -170,7 +220,7 @@ require dirname(__DIR__) . '/includes/header.php';
         <div class="sec-head" style="margin-bottom:18px;">
           <div>
             <h2 class="sec-title" style="font-size:1.3rem;">JSON Backup Upload</h2>
-            <p class="sec-sub">Drag and drop your exported <strong>.json</strong> file or browse to replace <code class="mono">Your_Expenses_Backup.json</code>.</p>
+            <p class="sec-sub">Drag and drop your exported <strong>.json</strong> file or browse to update <code class="mono"><?= e($userFileName) ?></code>.</p>
           </div>
         </div>
 
@@ -189,7 +239,7 @@ require dirname(__DIR__) . '/includes/header.php';
               Drop Your Expenses JSON File Here
             </h3>
             <p style="margin:0;color:var(--text-soft);font-size:0.86rem;">
-              Supports Your Expenses v1.1 &amp; v1.0 JSON exports up to <strong>12 MB</strong>
+              Supports Your Expenses V2.0, v1.1 &amp; v1.0 JSON exports up to <strong>12 MB</strong>
             </p>
             <div class="dropzone-actions">
               <span class="btn btn-glass btn-sm" style="pointer-events:none;">Browse JSON File</span>
@@ -230,15 +280,15 @@ require dirname(__DIR__) . '/includes/header.php';
         </form>
 
         <div class="hint-box">
-          <strong>Atomic Fixed-File Replacement:</strong> Validated JSON is written to a temporary file and atomically replaces <code class="mono">data/Your_Expenses_Backup.json</code> without creating extra files, appending old data, or modifying your original records.
+          <strong>Private Per-User Storage:</strong> Your uploaded JSON is validated, saved verbatim as <code class="mono"><?= e($userFileName) ?></code> inside shared storage, and mapped to your mobile number in MySQL. Other users' files are never touched.
         </div>
       </article>
 
-      <!-- Right: Backup Profile Summary & Advanced Cache Management -->
+      <!-- Right: Backup Download + Snapshot & Cache Management -->
       <div style="display:flex;flex-direction:column;gap:22px;">
         <article class="glass admin-panel-card" data-reveal>
-          <h2 class="sec-title" style="font-size:1.22rem;margin-bottom:14px;">Backup Snapshot</h2>
-          <ul class="kv-list" style="margin-bottom:0;">
+          <h2 class="sec-title" style="font-size:1.22rem;margin-bottom:14px;">Backup Snapshot &amp; Download</h2>
+          <ul class="kv-list" style="margin-bottom:16px;">
             <li>
               <span style="color:var(--text-soft);">Profile Name</span>
               <strong id="detailProfileName"><?= e($isOk ? $profileName : '—') ?></strong>
@@ -260,6 +310,23 @@ require dirname(__DIR__) . '/includes/header.php';
               </strong>
             </li>
           </ul>
+
+          <a
+            href="<?= e($downloadUrl) ?>"
+            class="btn btn-glass"
+            id="cardDownloadBackupBtn"
+            style="width:100%;<?= $isOk ? '' : 'display:none;' ?>"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="7 10 12 15 17 10"/>
+              <line x1="12" y1="15" x2="12" y2="3"/>
+            </svg>
+            Download My Current Backup
+          </a>
+          <p id="cardNoDownloadHint" style="margin:0;font-size:0.84rem;color:var(--text-soft);<?= $isOk ? 'display:none;' : '' ?>">
+            আপনার প্রথম Backup JSON ফাইল Upload করলে এখান থেকে যেকোনো সময় ডাউনলোড করে Android App-এ Restore করতে পারবেন।
+          </p>
         </article>
 
         <article class="glass admin-panel-card" data-reveal>
@@ -304,7 +371,7 @@ require dirname(__DIR__) . '/includes/header.php';
           </div>
 
           <div class="hint-box">
-            <strong>Safe Scope:</strong> Only temporary files inside <code class="mono">your_expence2/cache/</code> are deleted. <code class="mono">Your_Expenses_Backup.json</code> and all PHP, CSS, JS, and configuration files are strictly protected. Fresh data delivery is reinforced using cache-control headers and asset versioning.
+            <strong>Safe Scope:</strong> Only temporary files inside <code class="mono">your_expence2/cache/</code> are deleted. Shared user JSON backups, active sessions, and all website source files are strictly protected.
           </div>
         </article>
       </div>
@@ -318,7 +385,7 @@ require dirname(__DIR__) . '/includes/header.php';
         Confirm Backup Replacement
       </h2>
       <p id="uploadConfirmDesc" style="margin:0 0 20px;color:var(--text-soft);font-size:0.9rem;">
-        This will validate the selected JSON file and replace <code class="mono">data/Your_Expenses_Backup.json</code> for Your Expenses 2.0.
+        This will validate the selected JSON file and replace <code class="mono"><?= e($userFileName) ?></code> across both Modern &amp; Classic websites.
       </p>
       <div style="display:flex;justify-content:flex-end;gap:10px;">
         <button type="button" class="btn btn-glass btn-sm" id="cancelUploadConfirmBtn">Cancel</button>
@@ -334,7 +401,7 @@ require dirname(__DIR__) . '/includes/header.php';
         Clear Temporary Server Cache?
       </h2>
       <p style="margin:0 0 20px;color:var(--text-soft);font-size:0.9rem;">
-        Removes temporary files inside <code class="mono">your_expence2/cache/</code> and updates the asset version token. <code class="mono">Your_Expenses_Backup.json</code> and all website source files remain completely untouched.
+        Removes temporary files inside <code class="mono">your_expence2/cache/</code> and updates the asset version token. All user JSON backups and active login sessions remain completely untouched.
       </p>
       <div style="display:flex;justify-content:flex-end;gap:10px;">
         <button type="button" class="btn btn-glass btn-sm" id="cancelCacheBtn">Cancel</button>
@@ -347,7 +414,9 @@ require dirname(__DIR__) . '/includes/header.php';
 $extraScripts = '
   <script>
     window.__YE2_UPLOAD_URL__ = ' . json_encode($uploadUrl, JSON_UNESCAPED_SLASHES) . ';
+    window.__YE2_DOWNLOAD_URL__ = ' . json_encode($downloadUrl, JSON_UNESCAPED_SLASHES) . ';
     window.__YE2_CLEAR_CACHE_URL__ = ' . json_encode($clearCacheUrl, JSON_UNESCAPED_SLASHES) . ';
+    window.__YE2_USER_FILE__ = ' . json_encode($userFileName, JSON_UNESCAPED_SLASHES) . ';
     window.__YE2_MAX_BYTES__ = ' . (int) YE2_MAX_UPLOAD_BYTES . ';
   </script>
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js" defer></script>

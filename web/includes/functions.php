@@ -8,6 +8,7 @@ declare(strict_types=1);
  */
 
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/shared_auth.php';
 
 /**
  * Safely escape HTML output.
@@ -224,7 +225,7 @@ function validateBackupJsonString(string $rawJson): array
         return ['valid' => false, 'error' => 'The JSON file is empty.'];
     }
     if (strlen($rawJson) > YE_MAX_UPLOAD_BYTES) {
-        return ['valid' => false, 'error' => 'File exceeds the maximum allowed size of 20 MB.'];
+        return ['valid' => false, 'error' => 'File exceeds the maximum allowed size of 12 MB.'];
     }
 
     // Strip UTF-8 BOM if present
@@ -330,21 +331,40 @@ function validateBackupJsonString(string $rawJson): array
 }
 
 /**
- * Safely write validated raw JSON bytes to a temp file and atomically replace
- * data/Your_Expenses_Backup.json without modifying the user's original JSON content.
- *
- * @return array{ok: bool, error?: string, bytesWritten?: int}
+ * Return per-user temporary payload cache file inside /cache (never shared across users).
  */
-function atomicReplaceBackupFile(string $rawJson): array
+function getUserPayloadCachePath(string $mobile): string
 {
-    if (!ensureDirectoryExists(YE_DATA_DIR)) {
-        return ['ok' => false, 'error' => 'Server data directory could not be created. Please check folder permissions (755).'];
+    $valid = yeNormalizeMobileNumber($mobile);
+    if ($valid === null) {
+        throw new RuntimeException('Invalid mobile for cache path.');
     }
-    if (!is_writable(YE_DATA_DIR)) {
-        return ['ok' => false, 'error' => 'Server data directory is not writable. Please check folder permissions on /data.'];
+    return YE_CACHE_DIR . DIRECTORY_SEPARATOR . 'payload_' . $valid . '.json';
+}
+
+/**
+ * Safely write validated raw JSON bytes to a temp file, atomically replace the
+ * logged-in user's individual backup file (<mobile>_Your_Expenses_Backup.json)
+ * in the shared BACKUP_STORAGE_PATH, and upsert the MySQL mapping.
+ * Preserves uploaded JSON bytes verbatim without modification.
+ *
+ * @return array{ok: bool, fileName?: string, error?: string, bytesWritten?: int}
+ */
+function atomicReplaceUserBackup(string $mobile, string $rawJson): array
+{
+    $validMobile = yeNormalizeMobileNumber($mobile);
+    if ($validMobile === null) {
+        return ['ok' => false, 'error' => 'Invalid logged-in mobile number. Please log in again.'];
     }
 
-    $tempPath = YE_DATA_DIR . DIRECTORY_SEPARATOR . YE_BACKUP_FILENAME . '.tmp.' . bin2hex(random_bytes(6));
+    $storageDir = yeGetBackupStorageDir();
+    if (!is_dir($storageDir) || !is_writable($storageDir)) {
+        return ['ok' => false, 'error' => 'Shared backup storage directory is not writable. Please check folder permissions (755) on BACKUP_STORAGE_PATH.'];
+    }
+
+    $fileName = yeBuildBackupFilename($validMobile);
+    $targetPath = yeResolveUserBackupPath($validMobile, $fileName);
+    $tempPath = $targetPath . '.tmp.' . bin2hex(random_bytes(6));
     $expectedLen = strlen($rawJson);
     $written = @file_put_contents($tempPath, $rawJson, LOCK_EX);
 
@@ -355,77 +375,115 @@ function atomicReplaceBackupFile(string $rawJson): array
         return ['ok' => false, 'error' => 'Failed to write temporary backup file. Existing backup was preserved.'];
     }
 
-    // Re-read temporary file to confirm integrity before replacing production file
+    // Re-read temporary file to confirm exact byte integrity before replacing
     $verifyContent = @file_get_contents($tempPath);
     if ($verifyContent === false || strlen($verifyContent) !== $expectedLen) {
         @unlink($tempPath);
         return ['ok' => false, 'error' => 'Temporary file verification failed. Existing backup was preserved.'];
     }
 
-    if (!@rename($tempPath, YE_BACKUP_FILE_PATH)) {
-        // Fallback for Windows / cross-device environments where rename over existing fails
-        $copied = @copy($tempPath, YE_BACKUP_FILE_PATH);
+    if (!@rename($tempPath, $targetPath)) {
+        $copied = @copy($tempPath, $targetPath);
         @unlink($tempPath);
         if (!$copied) {
-            return ['ok' => false, 'error' => 'Permission denied while replacing Your_Expenses_Backup.json. Existing backup was preserved.'];
+            return ['ok' => false, 'error' => 'Permission denied while saving your backup file. Existing backup was preserved.'];
         }
     }
 
-    @chmod(YE_BACKUP_FILE_PATH, 0644);
+    @chmod($targetPath, 0644);
 
-    // Clear derived payload cache & bump asset version token so visitors get fresh data
-    if (is_file(YE_PAYLOAD_CACHE_FILE)) {
-        @unlink(YE_PAYLOAD_CACHE_FILE);
+    // Upsert MySQL mobile_number -> file_name mapping
+    try {
+        yeUpsertDbBackupMapping($validMobile, $fileName);
+    } catch (Throwable $ex) {
+        return [
+            'ok' => false,
+            'error' => 'Backup file saved, but database mapping update failed: ' . $ex->getMessage(),
+        ];
+    }
+
+    yeStartSharedSession();
+    $_SESSION['ye_backup_filename'] = $fileName;
+    $_SESSION['ye_has_db_mapping'] = true;
+
+    // Clear ONLY this user's derived payload cache & bump asset version token
+    $userCache = getUserPayloadCachePath($validMobile);
+    if (is_file($userCache)) {
+        @unlink($userCache);
     }
     bumpCacheVersionToken();
 
-    return ['ok' => true, 'bytesWritten' => $written];
+    return ['ok' => true, 'fileName' => $fileName, 'bytesWritten' => $written];
 }
 
 /**
- * Read and validate data/Your_Expenses_Backup.json safely.
+ * Read and validate ONLY the logged-in user's individual JSON backup file safely.
  *
  * @return array{
- *   status: 'ok'|'missing'|'empty'|'invalid'|'unreadable',
+ *   status: 'ok'|'unauthenticated'|'missing'|'empty'|'invalid'|'unreadable',
  *   error?: string,
  *   data?: array<string, mixed>,
  *   fileMeta: array<string, mixed>
  * }
  */
-function loadBackupFile(): array
+function loadUserBackupSafe(?string $mobile = null): array
 {
-    $exists = is_file(YE_BACKUP_FILE_PATH);
+    $activeMobile = $mobile !== null ? yeNormalizeMobileNumber($mobile) : yeGetLoggedInMobile();
+    if ($activeMobile === null) {
+        return [
+            'status' => 'unauthenticated',
+            'error' => 'Please log in with your 10-digit mobile number to view your expenses.',
+            'fileMeta' => [
+                'fileName' => '',
+                'exists' => false,
+                'sizeBytes' => 0,
+                'sizeFormatted' => '0 B',
+                'lastModifiedTimestamp' => 0,
+                'lastModifiedIso' => null,
+                'lastModifiedDisplay' => 'Not logged in',
+            ],
+        ];
+    }
+
+    $mappedFileName = yeGetSessionBackupFilename() ?? yeBuildBackupFilename($activeMobile);
+    $filePath = yeResolveUserBackupPath($activeMobile, $mappedFileName);
+    $fileName = basename($filePath);
+
+    $exists = is_file($filePath);
+    $sizeBytes = $exists ? (int) (@filesize($filePath) ?: 0) : 0;
+    $mtime = $exists ? (int) (@filemtime($filePath) ?: 0) : 0;
+
     $fileMeta = [
-        'fileName' => YE_BACKUP_FILENAME,
+        'fileName' => $fileName,
         'exists' => $exists,
-        'sizeBytes' => $exists ? (int) (@filesize(YE_BACKUP_FILE_PATH) ?: 0) : 0,
-        'sizeFormatted' => $exists ? formatBytes((int) (@filesize(YE_BACKUP_FILE_PATH) ?: 0)) : '0 B',
-        'lastModifiedTimestamp' => $exists ? (int) (@filemtime(YE_BACKUP_FILE_PATH) ?: 0) : 0,
-        'lastModifiedIso' => $exists && @filemtime(YE_BACKUP_FILE_PATH) ? date('c', (int) filemtime(YE_BACKUP_FILE_PATH)) : null,
-        'lastModifiedDisplay' => $exists && @filemtime(YE_BACKUP_FILE_PATH) ? date('d M Y, h:i A', (int) filemtime(YE_BACKUP_FILE_PATH)) : 'Never uploaded',
+        'sizeBytes' => $sizeBytes,
+        'sizeFormatted' => $exists ? formatBytes($sizeBytes) : '0 B',
+        'lastModifiedTimestamp' => $mtime,
+        'lastModifiedIso' => $mtime > 0 ? date('c', $mtime) : null,
+        'lastModifiedDisplay' => $mtime > 0 ? date('d M Y, h:i A', $mtime) : 'Never uploaded',
     ];
 
     if (!$exists) {
         return [
             'status' => 'missing',
-            'error' => 'No backup file found yet. Upload Your_Expenses_Backup.json from the Admin Panel to populate this dashboard.',
+            'error' => 'আপনার কোনো Backup File পাওয়া যায়নি! Admin Panel থেকে আপনার JSON Backup ফাইলটি Upload করুন।',
             'fileMeta' => $fileMeta,
         ];
     }
 
-    if (!is_readable(YE_BACKUP_FILE_PATH)) {
+    if (!is_readable($filePath)) {
         return [
             'status' => 'unreadable',
-            'error' => 'The backup file exists on the server but cannot be read. Please check file permissions on data/Your_Expenses_Backup.json.',
+            'error' => 'The backup file exists on the server but cannot be read. Please check file permissions.',
             'fileMeta' => $fileMeta,
         ];
     }
 
-    $raw = @file_get_contents(YE_BACKUP_FILE_PATH);
+    $raw = @file_get_contents($filePath);
     if ($raw === false) {
         return [
             'status' => 'unreadable',
-            'error' => 'Unable to read data/Your_Expenses_Backup.json.',
+            'error' => 'Unable to read your backup file from server storage.',
             'fileMeta' => $fileMeta,
         ];
     }
@@ -433,7 +491,7 @@ function loadBackupFile(): array
     if (trim($raw) === '') {
         return [
             'status' => 'empty',
-            'error' => 'Your_Expenses_Backup.json is currently empty. Please upload a valid backup from the Admin Panel.',
+            'error' => 'Your backup file is currently empty. Please upload a valid backup from the Admin Panel.',
             'fileMeta' => $fileMeta,
         ];
     }
@@ -442,7 +500,7 @@ function loadBackupFile(): array
     if (!$validation['valid']) {
         return [
             'status' => 'invalid',
-            'error' => $validation['error'] ?? 'Your_Expenses_Backup.json contains invalid data.',
+            'error' => $validation['error'] ?? 'Your backup file contains invalid data.',
             'fileMeta' => $fileMeta,
         ];
     }
@@ -455,22 +513,23 @@ function loadBackupFile(): array
 }
 
 /**
- * Build the normalized read-only dashboard payload from validated JSON backup data.
- * Dynamically computes KPIs, current/previous month totals, monthly series,
- * category totals, daily trends, and custom costs breakdown without modifying source values.
+ * Build the normalized read-only dashboard payload from the logged-in user's validated JSON backup.
+ * Strictly isolated per mobile number.
  *
  * @return array<string, mixed>
  */
-function buildExpensesApiPayload(): array
+function buildExpensesApiPayload(?string $mobile = null): array
 {
-    $loaded = loadBackupFile();
+    $activeMobile = $mobile !== null ? yeNormalizeMobileNumber($mobile) : yeGetLoggedInMobile();
+    $loaded = loadUserBackupSafe($activeMobile);
     $fileMeta = $loaded['fileMeta'];
 
-    if ($loaded['status'] !== 'ok' || !isset($loaded['data'])) {
+    if ($loaded['status'] !== 'ok' || !isset($loaded['data']) || $activeMobile === null) {
         return [
             'ok' => false,
             'status' => $loaded['status'],
             'error' => $loaded['error'] ?? 'Unable to load expense backup.',
+            'mobile' => $activeMobile,
             'fileMeta' => $fileMeta,
             'meta' => [
                 'appName' => YE_APP_NAME,
@@ -499,17 +558,18 @@ function buildExpensesApiPayload(): array
         ];
     }
 
-    // Serve from server-side temporary cache if backup mtime hasn't changed
+    // Serve from per-user server-side temporary cache if backup mtime & size haven't changed
     $backupMtime = (int) ($fileMeta['lastModifiedTimestamp'] ?? 0);
     $backupSize = (int) ($fileMeta['sizeBytes'] ?? 0);
     $todayKey = date('Y-m');
-    if (is_file(YE_PAYLOAD_CACHE_FILE) && is_readable(YE_PAYLOAD_CACHE_FILE)) {
-        $cachedRaw = @file_get_contents(YE_PAYLOAD_CACHE_FILE);
+    $userCachePath = getUserPayloadCachePath($activeMobile);
+    if (is_file($userCachePath) && is_readable($userCachePath)) {
+        $cachedRaw = @file_get_contents($userCachePath);
         if ($cachedRaw !== false) {
             $cached = json_decode($cachedRaw, true);
             if (
                 is_array($cached) &&
-                ($cached['_cacheKey'] ?? '') === "{$backupMtime}:{$backupSize}:{$todayKey}" &&
+                ($cached['_cacheKey'] ?? '') === "{$activeMobile}:{$backupMtime}:{$backupSize}:{$todayKey}" &&
                 isset($cached['payload']) &&
                 is_array($cached['payload'])
             ) {
@@ -812,18 +872,18 @@ function buildExpensesApiPayload(): array
         ],
     ];
 
-    // Write derived temporary cache file so Cache Management has real measurable server cache
+    // Write per-user derived temporary cache file inside /cache
     if (ensureDirectoryExists(YE_CACHE_DIR) && is_writable(YE_CACHE_DIR)) {
         $cacheEnvelope = json_encode(
             [
-                '_cacheKey' => "{$backupMtime}:{$backupSize}:{$todayKey}",
+                '_cacheKey' => "{$activeMobile}:{$backupMtime}:{$backupSize}:{$todayKey}",
                 'cachedAt' => date('c'),
                 'payload' => $payload,
             ],
             JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
         );
         if ($cacheEnvelope !== false) {
-            @file_put_contents(YE_PAYLOAD_CACHE_FILE, $cacheEnvelope, LOCK_EX);
+            @file_put_contents($userCachePath, $cacheEnvelope, LOCK_EX);
         }
     }
 
