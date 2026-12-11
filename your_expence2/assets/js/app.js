@@ -1027,6 +1027,7 @@
     const sep = apiUrl.indexOf('?') === -1 ? '?' : '&';
     fetch(apiUrl + sep + '_t=' + Date.now(), {
       method: 'GET',
+      credentials: 'same-origin',
       cache: 'no-store',
       headers: { Accept: 'application/json' },
     })

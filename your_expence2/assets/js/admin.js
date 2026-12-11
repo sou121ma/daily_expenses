@@ -333,8 +333,7 @@
       ev.preventDefault();
       if (isUploading || !selectedFile) return;
 
-      const uploadUrl = window.__YE2_UPLOAD_URL__;
-      if (!uploadUrl) return;
+      const uploadUrl = window.__YE2_UPLOAD_URL__ || 'upload.php';
 
       isUploading = true;
       if (submitBtn) submitBtn.disabled = true;
@@ -344,67 +343,80 @@
       setText('progressPct', '6%');
       setText('progressLabel', 'Uploading & validating JSON...');
 
-      const fd = new FormData();
-      fd.append('backup_file', selectedFile);
+      function sendUpload(targetUrl, allowRetry) {
+        const fd = new FormData();
+        fd.append('backup_file', selectedFile);
 
-      const xhr = new XMLHttpRequest();
-      xhr.open('POST', uploadUrl, true);
-      xhr.setRequestHeader('Accept', 'application/json');
+        const sep = targetUrl.indexOf('?') === -1 ? '?' : '&';
+        const finalUrl = targetUrl + sep + '_t=' + Date.now();
 
-      xhr.upload.addEventListener('progress', function (e) {
-        if (e.lengthComputable) {
-          const pct = Math.min(95, Math.max(8, Math.round((e.loaded / e.total) * 95)));
-          if (progressBar) progressBar.style.width = pct + '%';
-          setText('progressPct', pct + '%');
-          if (pct >= 90) {
-            setText('progressLabel', 'Validating schema & replacing backup atomically...');
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', finalUrl, true);
+        xhr.withCredentials = true;
+        xhr.setRequestHeader('Accept', 'application/json');
+
+        xhr.upload.addEventListener('progress', function (e) {
+          if (e.lengthComputable && e.total > 0) {
+            const pct = Math.min(95, Math.max(8, Math.round((e.loaded / e.total) * 95)));
+            if (progressBar) progressBar.style.width = pct + '%';
+            setText('progressPct', pct + '%');
+            if (pct >= 90) {
+              setText('progressLabel', 'Validating schema & replacing backup atomically...');
+            }
           }
-        }
-      });
+        });
 
-      xhr.addEventListener('load', function () {
-        isUploading = false;
-        if (clearBtn) clearBtn.disabled = false;
+        xhr.addEventListener('load', function () {
+          isUploading = false;
+          if (clearBtn) clearBtn.disabled = false;
 
-        let resp = null;
-        try {
-          resp = JSON.parse(xhr.responseText);
-        } catch (err) {
-          resp = null;
-        }
+          let resp = null;
+          try {
+            resp = JSON.parse(xhr.responseText);
+          } catch (err) {
+            resp = null;
+          }
 
-        if (xhr.status >= 200 && xhr.status < 300 && resp && resp.ok) {
-          if (progressBar) progressBar.style.width = '100%';
-          setText('progressPct', '100%');
-          setText('progressLabel', 'Upload complete — live website updated!');
-          updateBackupCards(resp);
-          showToast('Backup Updated', resp.message || 'Your_Expenses_Backup.json replaced successfully.', 'success');
-          clearSelection();
-          window.setTimeout(function () {
-            if (progressBox) progressBox.classList.remove('visible');
-          }, 1600);
-        } else {
-          if (progressBar) progressBar.style.width = '0%';
-          setText('progressPct', '0%');
-          setText('progressLabel', 'Upload rejected — existing backup preserved.');
+          if (xhr.status >= 200 && xhr.status < 300 && resp && resp.ok) {
+            if (progressBar) progressBar.style.width = '100%';
+            setText('progressPct', '100%');
+            setText('progressLabel', 'Upload complete — live website updated!');
+            updateBackupCards(resp);
+            showToast('Backup Updated', resp.message || 'Your_Expenses_Backup.json replaced successfully.', 'success');
+            clearSelection();
+            window.setTimeout(function () {
+              if (progressBox) progressBox.classList.remove('visible');
+            }, 1600);
+          } else {
+            if (progressBar) progressBar.style.width = '0%';
+            setText('progressPct', '0%');
+            setText('progressLabel', 'Upload rejected — existing backup preserved.');
+            if (submitBtn) submitBtn.disabled = !selectedFile;
+            showToast(
+              'Upload Failed',
+              (resp && resp.error) || 'Could not validate or save backup file (HTTP ' + xhr.status + ').',
+              'error'
+            );
+          }
+        });
+
+        xhr.addEventListener('error', function () {
+          if (allowRetry && targetUrl !== 'upload.php') {
+            setText('progressLabel', 'Retrying upload connection...');
+            sendUpload('upload.php', false);
+            return;
+          }
+          isUploading = false;
+          if (clearBtn) clearBtn.disabled = false;
           if (submitBtn) submitBtn.disabled = !selectedFile;
-          showToast(
-            'Upload Failed',
-            (resp && resp.error) || 'Could not validate or save backup file (HTTP ' + xhr.status + ').',
-            'error'
-          );
-        }
-      });
+          if (progressBox) progressBox.classList.remove('visible');
+          showToast('Network Error', 'Upload failed due to a connection error. Existing backup was preserved.', 'error');
+        });
 
-      xhr.addEventListener('error', function () {
-        isUploading = false;
-        if (clearBtn) clearBtn.disabled = false;
-        if (submitBtn) submitBtn.disabled = !selectedFile;
-        if (progressBox) progressBox.classList.remove('visible');
-        showToast('Network Error', 'Upload failed due to a connection error. Existing backup was preserved.', 'error');
-      });
+        xhr.send(fd);
+      }
 
-      xhr.send(fd);
+      sendUpload(uploadUrl, true);
     });
   }
 
@@ -447,16 +459,17 @@
 
     confirmBtn.addEventListener('click', function () {
       if (isClearingCache) return;
-      const url = window.__YE2_CLEAR_CACHE_URL__;
-      if (!url) return;
+      const url = window.__YE2_CLEAR_CACHE_URL__ || 'clear-cache.php';
+      const sep = url.indexOf('?') === -1 ? '?' : '&';
 
       isClearingCache = true;
       confirmBtn.disabled = true;
       if (cancelBtn) cancelBtn.disabled = true;
       confirmBtn.textContent = 'Clearing...';
 
-      fetch(url, {
+      fetch(url + sep + '_t=' + Date.now(), {
         method: 'POST',
+        credentials: 'same-origin',
         cache: 'no-store',
         headers: { Accept: 'application/json' },
       })
